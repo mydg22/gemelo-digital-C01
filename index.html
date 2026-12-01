@@ -1,0 +1,2161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cómo un Gemelo Digital optimiza una línea de ensamblaje automatizada</title>
+  
+  <!-- Google Fonts: Instrument Serif, Geist, Geist Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&family=Geist:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Instrument Serif"', 'serif'],
+            sans: ['"Geist"', 'sans-serif'],
+            mono: ['"Geist Mono"', 'monospace'],
+          },
+          colors: {
+            paper: '#FAF9F6',
+            ink: '#18181B',
+            cadBlue: '#1D4ED8',
+            cadAmber: '#B45309',
+            cadRed: '#C81E1E',
+            cadGray: '#52525B',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Import Map para Three.js ES Modules sin pasos de compilación -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg-paper: #FAF9F6;
+      --ink-color: #18181B;
+      --grid-minor: rgba(24, 24, 27, 0.045);
+      --grid-major: rgba(24, 24, 27, 0.11);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-paper);
+      color: var(--ink-color);
+      font-family: 'Geist', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Fondo de papel milimetrado CAD */
+    .cad-grid-bg {
+      background-color: var(--bg-paper);
+      background-image:
+        linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px),
+        linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px);
+      background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+      background-position: -1px -1px;
+    }
+
+    /* Estilo de secciones abiertas con línea superior gruesa */
+    .cad-section {
+      border-top: 2px solid #18181B;
+      background: rgba(250, 249, 246, 0.88);
+      backdrop-filter: blur(4px);
+    }
+
+    /* Control deslizante técnico */
+    input[type="range"].cad-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: #D4D4D8;
+      border: 1px solid #18181B;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].cad-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 20px;
+      background: #18181B;
+      border: 1px solid #FAF9F6;
+      cursor: pointer;
+    }
+    input[type="range"].cad-slider::-moz-range-thumb {
+      width: 14px;
+      height: 20px;
+      background: #18181B;
+      border: 1px solid #FAF9F6;
+      border-radius: 0;
+      cursor: pointer;
+    }
+
+    /* Scrollbars minimalistas CAD */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #A1A1AA;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #18181B;
+    }
+
+    /* Callouts SVG y globos CAD */
+    .callout-badge {
+      transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+    .callout-badge:hover {
+      transform: translate(-50%, -50%) scale(1.1);
+      background-color: #18181B;
+      color: #FAF9F6;
+    }
+
+    /* Cursor de auditoría virtual */
+    #audit-cursor {
+      pointer-events: none;
+      z-index: 9999;
+      transition: transform 0.08s linear;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.25));
+    }
+    .audit-click-ring {
+      animation: pulseRing 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.3); opacity: 1; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+
+    /* Layout responsivo para escritorio vs móvil */
+    @media (min-width: 1024px) {
+      body {
+        overflow: hidden;
+      }
+    }
+  </style>
+</head>
+<body class="cad-grid-bg select-none">
+
+  <!-- Marco exterior de Plano Técnico con Coordenadas de Zona (A-D, 1-6) -->
+  <div id="drawing-frame" class="relative w-full min-h-screen lg:h-screen flex flex-col p-2 sm:p-3 lg:p-4">
+    
+    <!-- Borde de tinta exterior -->
+    <div class="relative flex-1 flex flex-col border-2 border-ink bg-transparent overflow-hidden">
+      
+      <!-- Reglas de Coordenadas Superiores (1 - 6) -->
+      <div class="hidden sm:grid grid-cols-6 border-b border-ink text-[10px] font-mono text-ink/70 bg-paper/90 z-20">
+        <div class="text-center border-r border-ink/30 py-0.5">1</div>
+        <div class="text-center border-r border-ink/30 py-0.5">2</div>
+        <div class="text-center border-r border-ink/30 py-0.5">3</div>
+        <div class="text-center border-r border-ink/30 py-0.5">4</div>
+        <div class="text-center border-r border-ink/30 py-0.5">5</div>
+        <div class="text-center py-0.5">6</div>
+      </div>
+
+      <!-- Reglas de Coordenadas Laterales Izquierda (A - D) -->
+      <div class="hidden sm:flex flex-col justify-between absolute left-0 top-5 bottom-0 w-5 border-r border-ink text-[10px] font-mono text-ink/70 bg-paper/90 z-20 pointer-events-none">
+        <div class="flex-1 flex items-center justify-center border-b border-ink/30">A</div>
+        <div class="flex-1 flex items-center justify-center border-b border-ink/30">B</div>
+        <div class="flex-1 flex items-center justify-center border-b border-ink/30">C</div>
+        <div class="flex-1 flex items-center justify-center">D</div>
+      </div>
+
+      <!-- Contenedor Principal Interior (con margen izquierdo para regla A-D en pantallas >= sm) -->
+      <div class="relative flex-1 flex flex-col sm:pl-5 overflow-y-auto lg:overflow-hidden">
+
+        <!-- BARRA SUPERIOR (HEADER + CONTROLES DE CAPAS CAD) -->
+        <header class="relative z-30 flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b-2 border-ink bg-paper/95">
+          <div class="flex flex-col gap-0.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono text-[10px] uppercase tracking-widest px-1.5 py-0.5 border border-ink bg-ink text-paper">DWG-01</span>
+              <span class="font-mono text-[11px] font-semibold tracking-wide text-ink">Ing. Magda Diaz (IT)</span>
+              <span class="font-mono text-[11px] font-medium text-cadRed">@eaciweb</span>
+            </div>
+            <h1 class="font-serif text-xl sm:text-2xl lg:text-[26px] leading-none tracking-tight text-ink">
+              Cómo un <span class="italic text-cadRed">Gemelo Digital</span> optimiza una línea de ensamblaje automatizada
+            </h1>
+          </div>
+
+          <!-- Botones de alternancia (Toggles CAD & Herramientas) -->
+          <div class="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+            <button id="btn-toggle-guards" class="px-2.5 py-1.5 border border-ink bg-ink text-paper hover:opacity-90 transition flex items-center gap-1.5 cursor-pointer" title="Mostrar/Ocultar Guarda de Seguridad">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+              <span>GUARDAS</span>
+            </button>
+            <button id="btn-toggle-flow" class="px-2.5 py-1.5 border border-ink bg-ink text-paper hover:opacity-90 transition flex items-center gap-1.5 cursor-pointer" title="Mostrar/Ocultar Flujo IIoT y Energía">
+              <span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>
+              <span>FLUJO IIoT</span>
+            </button>
+            <button id="btn-toggle-labels" class="px-2.5 py-1.5 border border-ink bg-ink text-paper hover:opacity-90 transition flex items-center gap-1.5 cursor-pointer" title="Mostrar/Ocultar Globos CAD">
+              <span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+              <span>ETIQUETAS</span>
+            </button>
+            <button id="btn-reset-camera" class="px-2.5 py-1.5 border border-ink bg-paper text-ink hover:bg-ink hover:text-paper transition cursor-pointer" title="Restaurar vista isométrica">
+              ÓRBITA 3D
+            </button>
+            <button id="btn-toggle-narrative" class="px-2.5 py-1.5 border border-ink bg-paper text-ink hover:bg-ink hover:text-paper transition flex items-center gap-1.5 cursor-pointer font-semibold" title="Abrir Narrativa Técnica Explicativa">
+              <span class="w-2 h-2 rounded-full bg-cadRed inline-block"></span>
+              <span>NARRATIVA</span>
+            </button>
+            <div class="h-5 w-[1px] bg-ink/30 mx-0.5 hidden sm:block"></div>
+            <button id="btn-toggle-audio" class="px-2.5 py-1.5 border border-ink bg-paper text-ink hover:bg-ink hover:text-paper transition flex items-center gap-1.5 cursor-pointer" title="Activar/Desactivar Audio Industrial Web Audio API">
+              <span id="audio-indicator" class="w-2 h-2 rounded-full bg-zinc-400"></span>
+              <span>AUDIO: OFF</span>
+            </button>
+            <button id="btn-start-audit" class="px-2.5 py-1.5 border border-cadRed bg-cadRed text-white hover:bg-red-800 transition flex items-center gap-1.5 cursor-pointer font-semibold" title="Ejecutar Auditoría Automática y Grabar Vídeo 1080p 60fps">
+              <span id="audit-rec-dot" class="w-2 h-2 rounded-full bg-white"></span>
+              <span id="audit-btn-text">AUDITORÍA + REC</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- ÁREA CENTRAL DE TRABAJO (ESCENA 3D + PANELES LATERALES) -->
+        <div class="relative flex-1 flex flex-col lg:flex-row min-h-[480px] lg:min-h-0">
+          
+          <!-- LIENZO 3D PRINCIPAL (Ocupa el fondo en desktop, contenedor superior en móvil) -->
+          <div id="canvas-wrapper" class="relative w-full h-[380px] sm:h-[460px] lg:h-full lg:flex-1 order-1 lg:order-2 overflow-hidden cursor-grab active:cursor-grabbing">
+            <canvas id="three-canvas" class="w-full h-full block"></canvas>
+
+            <!-- Capa SVG para líneas guía de Callouts CAD -->
+            <svg id="callout-lines-svg" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+
+            <!-- Contenedor de Globos Numerados CAD (1 a 6) -->
+            <div id="callouts-container" class="absolute inset-0 pointer-events-none z-20"></div>
+
+            <!-- Indicador flotante superior de vista/enfoque -->
+            <div class="absolute top-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-2 px-3 py-1 bg-paper/90 border border-ink font-mono text-[11px]">
+              <span class="text-ink/60">VISTA:</span>
+              <span id="camera-focus-label" class="font-semibold text-ink">CELDA COMPLETA (ISOMÉTRICA)</span>
+              <span class="text-ink/40">|</span>
+              <span class="text-ink/70 hidden sm:inline">Arrastra para orbitar · Rueda para zoom</span>
+            </div>
+
+            <!-- Leyenda de Flujo de Energía y Datos en tiempo real -->
+            <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none hidden md:flex items-center gap-4 px-3 py-1 bg-paper/90 border border-ink font-mono text-[10px]">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 bg-cadBlue inline-block"></span>
+                <span>ALIMENTACIÓN / SENSADO</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 bg-cadAmber inline-block"></span>
+                <span>CINEMÁTICA 6-EJES</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 bg-cadRed inline-block"></span>
+                <span>PRENSADO FUERZA</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 bg-cadGray inline-block"></span>
+                <span>EVACUACIÓN</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANEL IZQUIERDO: CICLO DE AUTOMATIZACIÓN & TELEMETRÍA PLC -->
+          <aside class="relative z-20 w-full lg:w-[320px] xl:w-[340px] order-2 lg:order-1 lg:border-r border-ink bg-paper/92 flex flex-col justify-between p-3 gap-3 lg:overflow-y-auto">
+            
+            <!-- Sección 1: Etapa Actual del Ciclo -->
+            <div class="cad-section pt-2">
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-mono text-[10px] uppercase tracking-wider text-ink/70">SEC. 01 // LÓGICA SECUENCIAL PLC</span>
+                <span id="stage-badge" class="font-mono text-[10px] font-semibold px-1.5 py-0.5 bg-cadBlue text-white">ALIMENTACIÓN / SENSADO</span>
+              </div>
+
+              <div class="flex items-baseline gap-3 my-1">
+                <span id="stage-number" class="font-serif text-5xl leading-none text-ink">01</span>
+                <div>
+                  <h2 id="stage-title" class="font-serif text-2xl leading-tight text-ink">Transporte y Detección Óptica</h2>
+                  <p class="font-mono text-[10px] text-ink/60" id="stage-angle-range">RANGO ENCODER: 000° – 090°</p>
+                </div>
+              </div>
+
+              <p id="stage-description" class="text-xs leading-relaxed text-ink/85 mt-1.5 mb-2.5">
+                El variador activa el motor de la cinta (<code class="font-mono text-[11px] bg-zinc-200/70 px-1">%Q0.0</code>). El encoder incremental sincroniza el avance hasta que la pieza interrumpe el haz fotoeléctrico (<code class="font-mono text-[11px] bg-zinc-200/70 px-1">%I0.0</code>), disparando el flanco de parada exacta.
+              </p>
+
+              <!-- Lista interactiva de las 4 etapas -->
+              <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-1 font-mono text-[11px]" id="stage-selector-list">
+                <button data-stage="0" class="stage-btn text-left px-2 py-1.5 border border-ink bg-ink text-paper cursor-pointer transition">
+                  <div class="text-[9px] opacity-75">01 · 0°–90°</div>
+                  <div class="font-semibold truncate">Alimentación</div>
+                </button>
+                <button data-stage="1" class="stage-btn text-left px-2 py-1.5 border border-ink/40 bg-paper text-ink hover:border-ink cursor-pointer transition">
+                  <div class="text-[9px] opacity-75">02 · 90°–180°</div>
+                  <div class="font-semibold truncate">Posicionamiento</div>
+                </button>
+                <button data-stage="2" class="stage-btn text-left px-2 py-1.5 border border-ink/40 bg-paper text-ink hover:border-ink cursor-pointer transition">
+                  <div class="text-[9px] opacity-75">03 · 180°–270°</div>
+                  <div class="font-semibold truncate">Actuación Prensa</div>
+                </button>
+                <button data-stage="3" class="stage-btn text-left px-2 py-1.5 border border-ink/40 bg-paper text-ink hover:border-ink cursor-pointer transition">
+                  <div class="text-[9px] opacity-75">04 · 270°–360°</div>
+                  <div class="font-semibold truncate">Evacuación</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- Sección 2: Telemetría en Tiempo Real & Estado I/O PLC -->
+            <div class="cad-section pt-2">
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-mono text-[10px] uppercase tracking-wider text-ink/70">SEC. 02 // TELEMETRÍA EN VIVO (OPC-UA)</span>
+                <span class="font-mono text-[10px] text-emerald-700 font-semibold">● SYNC 1ms</span>
+              </div>
+
+              <!-- Métricas numéricas principales -->
+              <div class="grid grid-cols-3 gap-2 pb-2 mb-2 border-b border-ink/20 font-mono">
+                <div>
+                  <div class="text-[9px] text-ink/60">ENCODER (%ID10)</div>
+                  <div id="telem-encoder" class="text-base font-bold text-ink">000.0°</div>
+                </div>
+                <div>
+                  <div class="text-[9px] text-ink/60">TORQUE SERVO</div>
+                  <div id="telem-torque" class="text-base font-bold text-ink">12.4 Nm</div>
+                </div>
+                <div>
+                  <div class="text-[9px] text-ink/60">NEUMÁTICA</div>
+                  <div id="telem-pressure" class="text-base font-bold text-ink">6.2 bar</div>
+                </div>
+              </div>
+
+              <!-- Temperatura térmica estimada por el Gemelo Digital -->
+              <div class="flex items-center justify-between text-[11px] font-mono mb-2">
+                <span class="text-ink/70">CARGA TÉRMICA SERVO:</span>
+                <span id="telem-temp" class="font-semibold text-ink">38.2 °C (NOMINAL)</span>
+              </div>
+
+              <!-- Mapa de Entradas/Salidas Digitales PLC -->
+              <div class="space-y-1 font-mono text-[11px]">
+                <div class="flex items-center justify-between py-0.5 border-b border-ink/10">
+                  <span><strong class="text-cadBlue">%I0.0</strong> SENSOR ÓPTICO PRESENCIA</span>
+                  <span id="io-i00" class="px-1.5 py-0.2 bg-zinc-200 text-ink/70 text-[10px]">FALSE</span>
+                </div>
+                <div class="flex items-center justify-between py-0.5 border-b border-ink/10">
+                  <span><strong class="text-cadBlue">%I0.1</strong> FIN CARRERA PRENSA INF.</span>
+                  <span id="io-i01" class="px-1.5 py-0.2 bg-zinc-200 text-ink/70 text-[10px]">FALSE</span>
+                </div>
+                <div class="flex items-center justify-between py-0.5 border-b border-ink/10">
+                  <span><strong class="text-cadRed">%Q0.0</strong> MOTOR CINTA TRANSPORT.</span>
+                  <span id="io-q00" class="px-1.5 py-0.2 bg-emerald-700 text-white text-[10px]">TRUE</span>
+                </div>
+                <div class="flex items-center justify-between py-0.5 border-b border-ink/10">
+                  <span><strong class="text-cadRed">%Q0.1</strong> ELECTROVÁLVULA PRENSA</span>
+                  <span id="io-q01" class="px-1.5 py-0.2 bg-zinc-200 text-ink/70 text-[10px]">FALSE</span>
+                </div>
+                <div class="flex items-center justify-between py-0.5">
+                  <span><strong class="text-cadAmber">%Q0.2</strong> HABILITACIÓN BRAZO 6-DOF</span>
+                  <span id="io-q02" class="px-1.5 py-0.2 bg-zinc-200 text-ink/70 text-[10px]">FALSE</span>
+                </div>
+              </div>
+            </div>
+
+          </aside>
+
+          <!-- PANEL DERECHO: VELOCIDAD, INERCIA, CÁMARA LENTA Y CURVA ENERGÉTICA -->
+          <aside class="relative z-20 w-full lg:w-[320px] xl:w-[340px] order-3 lg:border-l border-ink bg-paper/92 flex flex-col justify-between p-3 gap-3 lg:overflow-y-auto">
+            
+            <!-- Sección 3: Control de Velocidad de Línea (CPM) con Inercia -->
+            <div class="cad-section pt-2">
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-mono text-[10px] uppercase tracking-wider text-ink/70">SEC. 03 // CONTROL DE RITMO (CPM)</span>
+                <span class="font-mono text-[10px] text-ink/70">RAMPA INERCIAL</span>
+              </div>
+
+              <div class="flex items-end justify-between my-1">
+                <div>
+                  <div class="font-mono text-[10px] text-ink/60">VELOCIDAD REAL</div>
+                  <div class="flex items-baseline gap-1.5">
+                    <span id="actual-cpm-display" class="font-mono text-3xl font-bold text-ink">24.0</span>
+                    <span class="font-mono text-xs text-ink/70">CPM (pzas/min)</span>
+                  </div>
+                </div>
+                <div class="text-right font-mono">
+                  <div class="text-[10px] text-ink/60">CONSIGNA (SP)</div>
+                  <div id="setpoint-cpm-display" class="text-sm font-semibold text-cadBlue">24 CPM</div>
+                </div>
+              </div>
+
+              <!-- Barra de progreso de velocidad real vs consigna -->
+              <div class="w-full h-2 bg-zinc-200 border border-ink mb-2.5 overflow-hidden">
+                <div id="cpm-bar-fill" class="h-full bg-ink transition-all duration-75" style="width: 40%;"></div>
+              </div>
+
+              <!-- Slider de Consigna (Setpoint) -->
+              <div class="mb-2.5">
+                <div class="flex justify-between font-mono text-[10px] text-ink/70 mb-1">
+                  <span>CONSIGNA DE VELOCIDAD</span>
+                  <span>6 – 60 CPM</span>
+                </div>
+                <input id="cpm-slider" type="range" min="6" max="60" value="24" step="1" class="cad-slider" />
+              </div>
+
+              <!-- Botones de Cámara Lenta para Depuración -->
+              <div>
+                <div class="font-mono text-[10px] text-ink/70 mb-1">DEPURACIÓN TEMPORAL (SLOW-MOTION):</div>
+                <div class="grid grid-cols-4 gap-1 font-mono text-[11px]" id="slowmo-buttons">
+                  <button data-scale="1" class="slowmo-btn py-1 border border-ink bg-ink text-paper cursor-pointer font-semibold">1x</button>
+                  <button data-scale="0.0833" class="slowmo-btn py-1 border border-ink/40 bg-paper text-ink hover:border-ink cursor-pointer">1/12x</button>
+                  <button data-scale="0.0166" class="slowmo-btn py-1 border border-ink/40 bg-paper text-ink hover:border-ink cursor-pointer">1/60x</button>
+                  <button data-scale="0.005" class="slowmo-btn py-1 border border-ink/40 bg-paper text-ink hover:border-ink cursor-pointer">1/200x</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sección 4: Gráfica de Rendimiento / Consumo Energético -->
+            <div class="cad-section pt-2">
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-mono text-[10px] uppercase tracking-wider text-ink/70">SEC. 04 // TORQUE & POTENCIA CICLO</span>
+                <span id="power-kw-readout" class="font-mono text-[10px] font-semibold text-cadRed">1.85 kW</span>
+              </div>
+              <div class="relative w-full h-[115px] border border-ink/40 bg-white/70">
+                <canvas id="telemetry-chart" class="w-full h-full block"></canvas>
+              </div>
+              <div class="flex justify-between font-mono text-[9px] text-ink/60 mt-1">
+                <span>— TORQUE (Nm)</span>
+                <span class="text-cadRed">— POTENCIA ACTIVA (kW)</span>
+                <span>0° → 360°</span>
+              </div>
+            </div>
+
+            <!-- Sección 5: Controles de Reproducción / Paso a Paso -->
+            <div class="cad-section pt-2">
+              <div class="font-mono text-[10px] uppercase tracking-wider text-ink/70 mb-1.5">SEC. 05 // CONTROL DE RELOJ MAESTRO</div>
+              <div class="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
+                <button id="btn-step-back" class="py-2 px-2 border border-ink bg-paper text-ink hover:bg-ink hover:text-paper transition cursor-pointer flex items-center justify-center gap-1">
+                  <span>◄</span>
+                  <span>-5°</span>
+                </button>
+                <button id="btn-play-pause" class="py-2 px-2 border border-ink bg-ink text-paper hover:opacity-90 transition cursor-pointer font-semibold flex items-center justify-center gap-1">
+                  <span id="play-pause-icon">❚❚</span>
+                  <span id="play-pause-text">PAUSA</span>
+                </button>
+                <button id="btn-step-forward" class="py-2 px-2 border border-ink bg-paper text-ink hover:bg-ink hover:text-paper transition cursor-pointer flex items-center justify-center gap-1">
+                  <span>+5°</span>
+                  <span>►</span>
+                </button>
+              </div>
+            </div>
+
+          </aside>
+
+        </div>
+
+        <!-- PANEL INFERIOR: CRONOGRAMA DE TIEMPOS (GANTT PLC 0°-360°) + CAJETÍN TÉCNICO -->
+        <footer class="relative z-30 border-t-2 border-ink bg-paper/95 flex flex-col xl:flex-row">
+          
+          <!-- Cronograma Interactivo de Señales PLC -->
+          <div class="flex-1 p-2.5 sm:px-3 flex flex-col justify-between min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 border border-ink">CRONOGRAMA PLC (0°–360°)</span>
+                <span class="font-mono text-[10px] text-ink/70 hidden sm:inline">Arrastra la regla para depurar · Clic en subsistema para enfocar cámara</span>
+              </div>
+              <div class="font-mono text-[10px] text-ink/80">
+                ÁNGULO MAESTRO: <strong id="timeline-angle-label" class="text-cadRed">000.0°</strong>
+              </div>
+            </div>
+
+            <!-- Tabla / Pistas de Gantt Arrastrables -->
+            <div class="relative border border-ink bg-white/80 select-none" id="gantt-container">
+              <!-- Cabecera de grados -->
+              <div class="grid grid-cols-[125px_1fr] sm:grid-cols-[155px_1fr] border-b border-ink/40 font-mono text-[9px] text-ink/70 bg-zinc-100/80">
+                <div class="px-2 py-0.5 border-r border-ink/40 font-semibold">SUBSISTEMA / ACTUADOR</div>
+                <div class="relative flex justify-between px-1.5 py-0.5">
+                  <span>0°</span>
+                  <span>90°</span>
+                  <span>180°</span>
+                  <span>270°</span>
+                  <span>360°</span>
+                </div>
+              </div>
+
+              <!-- Pista 1: Cinta Transportadora -->
+              <div class="grid grid-cols-[125px_1fr] sm:grid-cols-[155px_1fr] border-b border-ink/20 items-center h-6">
+                <button data-focus="conveyor" class="focus-row-btn h-full px-2 text-left font-mono text-[10px] font-medium border-r border-ink/40 hover:bg-ink hover:text-paper transition truncate cursor-pointer flex items-center justify-between">
+                  <span>1. CINTA MOTOR</span>
+                  <span class="text-[8px] opacity-60">◎</span>
+                </button>
+                <div class="relative h-full w-full gantt-scrub-area cursor-ew-resize">
+                  <!-- Activo 0-90° y 270-360° -->
+                  <div class="absolute top-1 bottom-1 left-0 w-[25%] bg-cadBlue/85 border border-ink/40"></div>
+                  <div class="absolute top-1 bottom-1 left-[75%] w-[25%] bg-cadGray/85 border border-ink/40"></div>
+                </div>
+              </div>
+
+              <!-- Pista 2: Sensor Fotoeléctrico -->
+              <div class="grid grid-cols-[125px_1fr] sm:grid-cols-[155px_1fr] border-b border-ink/20 items-center h-6">
+                <button data-focus="sensor" class="focus-row-btn h-full px-2 text-left font-mono text-[10px] font-medium border-r border-ink/40 hover:bg-ink hover:text-paper transition truncate cursor-pointer flex items-center justify-between">
+                  <span>2. SENSOR ÓPTICO</span>
+                  <span class="text-[8px] opacity-60">◎</span>
+                </button>
+                <div class="relative h-full w-full gantt-scrub-area cursor-ew-resize">
+                  <!-- Activo cuando la pieza está en estación: 75° a 285° -->
+                  <div class="absolute top-1 bottom-1 left-[20.8%] w-[58.4%] bg-cadBlue border border-ink/40"></div>
+                </div>
+              </div>
+
+              <!-- Pista 3: Brazo Robótico 6 Ejes -->
+              <div class="grid grid-cols-[125px_1fr] sm:grid-cols-[155px_1fr] border-b border-ink/20 items-center h-6">
+                <button data-focus="robot" class="focus-row-btn h-full px-2 text-left font-mono text-[10px] font-medium border-r border-ink/40 hover:bg-ink hover:text-paper transition truncate cursor-pointer flex items-center justify-between">
+                  <span>3. ROBOT 6-EJES</span>
+                  <span class="text-[8px] opacity-60">◎</span>
+                </button>
+                <div class="relative h-full w-full gantt-scrub-area cursor-ew-resize">
+                  <!-- Posicionamiento 90° a 185° y retorno 265° a 320° -->
+                  <div class="absolute top-1 bottom-1 left-[25%] w-[26.4%] bg-cadAmber/90 border border-ink/40"></div>
+                  <div class="absolute top-1 bottom-1 left-[73.6%] w-[15.3%] bg-cadAmber/50 border border-ink/40"></div>
+                </div>
+              </div>
+
+              <!-- Pista 4: Prensa Neumática -->
+              <div class="grid grid-cols-[125px_1fr] sm:grid-cols-[155px_1fr] items-center h-6">
+                <button data-focus="press" class="focus-row-btn h-full px-2 text-left font-mono text-[10px] font-medium border-r border-ink/40 hover:bg-ink hover:text-paper transition truncate cursor-pointer flex items-center justify-between">
+                  <span>4. PRENSA NEUMÁT.</span>
+                  <span class="text-[8px] opacity-60">◎</span>
+                </button>
+                <div class="relative h-full w-full gantt-scrub-area cursor-ew-resize">
+                  <!-- Estampado 180° a 270° -->
+                  <div class="absolute top-1 bottom-1 left-[50%] w-[25%] bg-cadRed/90 border border-ink/40"></div>
+                </div>
+              </div>
+
+              <!-- Cursor vertical de posición actual del ciclo (sobre el área de pistas) -->
+              <div class="pointer-events-none absolute top-0 bottom-0 left-[125px] sm:left-[155px] right-0">
+                <div id="gantt-playhead" class="absolute top-0 bottom-0 w-[2px] bg-cadRed z-10" style="left: 0%;">
+                  <div class="w-2.5 h-2.5 bg-cadRed -translate-x-[4px] -translate-y-[1px] rotate-45"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cajetín Técnico de Ingeniería (Title Block CAD) -->
+          <div class="xl:w-[340px] border-t xl:border-t-0 xl:border-l-2 border-ink font-mono text-[10px] grid grid-cols-2 bg-paper">
+            <div class="p-2 border-r border-b border-ink/40">
+              <div class="text-[8px] text-ink/60">AUTORÍA / DISEÑO</div>
+              <div class="font-bold text-ink truncate">Ing. Magda Diaz (IT)</div>
+            </div>
+            <div class="p-2 border-b border-ink/40">
+              <div class="text-[8px] text-ink/60">REDES / NORMATIVA</div>
+              <div class="font-semibold text-cadRed truncate">@eaciweb · ISA-101</div>
+            </div>
+            <div class="p-2 border-r border-ink/40 flex items-center justify-between">
+              <div>
+                <div class="text-[8px] text-ink/60">ESCALA</div>
+                <div class="font-semibold">1:10</div>
+              </div>
+              <div>
+                <div class="text-[8px] text-ink/60">UNIDADES</div>
+                <div class="font-semibold">mm / deg</div>
+              </div>
+            </div>
+            <div class="p-2 flex items-center justify-between">
+              <div>
+                <div class="text-[8px] text-ink/60">REVISIÓN</div>
+                <div class="font-bold text-cadRed">v4.2-DT</div>
+              </div>
+              <div class="text-right">
+                <div class="text-[8px] text-ink/60">ESTADO</div>
+                <div id="recording-status-badge" class="font-semibold text-emerald-700">EN LÍNEA</div>
+              </div>
+            </div>
+          </div>
+
+        </footer>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Cursor Virtual para Auditoría Automatizada -->
+  <div id="audit-cursor" class="fixed top-0 left-0 hidden">
+    <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+      <circle id="audit-pulse" cx="6" cy="6" r="5" stroke="#C81E1E" stroke-width="2" opacity="0" />
+      <path d="M5 4L21 12.5L13.5 15L10.5 22.5L5 4Z" fill="#C81E1E" stroke="#FAF9F6" stroke-width="1.5" stroke-linejoin="round"/>
+    </svg>
+    <div id="audit-tooltip" class="ml-5 -mt-1 px-2 py-0.5 bg-ink text-paper font-mono text-[10px] whitespace-nowrap border border-paper">
+      AUDITORÍA IIoT
+    </div>
+  </div>
+
+  <!-- Notificación Toast no intrusiva (Reemplazo de alert) -->
+  <div id="cad-toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm px-4 py-3 bg-ink text-paper border-2 border-cadRed font-mono text-xs shadow-lg">
+    <div class="font-bold text-cadRed mb-0.5" id="cad-toast-title">SISTEMA GEMELO DIGITAL</div>
+    <div id="cad-toast-msg">Mensaje del sistema</div>
+  </div>
+
+  <!-- CAJÓN DESPLEGABLE DE NARRATIVA TÉCNICA INCRUSTADA (ESTÉTICA PLANO CAD) -->
+  <div id="narrative-drawer" class="fixed inset-0 z-50 hidden bg-ink/40 backdrop-blur-[2px] flex justify-end">
+    <div class="relative w-full max-w-2xl h-full cad-grid-bg border-l-2 border-ink shadow-2xl flex flex-col overflow-hidden">
+      
+      <!-- Encabezado del Documento Técnico -->
+      <div class="flex items-center justify-between px-4 py-3 border-b-2 border-ink bg-paper/95">
+        <div>
+          <div class="flex items-center gap-2 font-mono text-[10px]">
+            <span class="px-1.5 py-0.5 bg-ink text-paper font-bold">MEMORIA TÉCNICA · DOC-01</span>
+            <span class="font-semibold text-ink">Ing. Magda Diaz (IT)</span>
+            <span class="text-cadRed font-medium">@eaciweb</span>
+          </div>
+          <h2 class="font-serif text-2xl sm:text-3xl leading-tight text-ink mt-1">
+            Cómo un <span class="italic text-cadRed">Gemelo Digital</span> optimiza la línea de ensamblaje
+          </h2>
+        </div>
+        <button id="btn-close-narrative" class="px-3 py-1.5 border border-ink bg-ink text-paper hover:bg-cadRed hover:border-cadRed transition font-mono text-xs cursor-pointer">
+          CERRAR [ESC]
+        </button>
+      </div>
+
+      <!-- Cuerpo Scrolleable de la Narrativa -->
+      <div class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-sm leading-relaxed text-ink/90">
+        
+        <!-- Introducción -->
+        <section class="cad-section pt-3">
+          <div class="font-mono text-[10px] uppercase tracking-wider text-ink/60 mb-1">00 // ARQUITECTURA CIBERFÍSICA</div>
+          <h3 class="font-serif text-xl text-ink mb-2">Del control físico secuencial a la réplica inteligente</h3>
+          <p class="mb-2">
+            En una línea de manufactura automatizada, no basta con que los actuadores ejecuten movimientos repetitivos; la verdadera competitividad reside en <strong>predecir, sincronizar y optimizar</strong> cada milisegundo del ciclo operativo.
+          </p>
+          <p>
+            Un <strong>Gemelo Digital (<em>Digital Twin</em>)</strong> es una réplica virtual viva y bidireccional de la celda física. Mediante protocolos industriales como <strong>OPC-UA</strong>, captura en tiempo real las variables del PLC, los pulsos del encoder, el torque de los servomotores y la presión neumática para eliminar tiempos muertos y prevenir fallas térmicas sin detener la producción real.
+          </p>
+        </section>
+
+        <!-- Sincronización por Reloj Maestro -->
+        <section class="cad-section pt-3">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-ink/60">01 // RELOJ MAESTRO DEL ENCODER (0°–360°)</span>
+            <span class="font-mono text-[10px] text-cadBlue">Haz clic en una fase para probarla en 3D</span>
+          </div>
+          <h3 class="font-serif text-xl text-ink mb-3">Sincronización determinista de las 4 etapas</h3>
+
+          <div class="space-y-3">
+            <!-- Fase 1 -->
+            <div class="p-3 border border-ink/30 bg-paper/90">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <span class="font-mono text-xs font-bold text-cadBlue">FASE 01 · ALIMENTACIÓN Y SENSADO (000° – 090°)</span>
+                <button data-jump-stage="0" class="narrative-jump-btn px-2 py-0.5 border border-cadBlue text-cadBlue hover:bg-cadBlue hover:text-white font-mono text-[10px] transition cursor-pointer">
+                  VER EN 3D →
+                </button>
+              </div>
+              <p class="text-xs text-ink/85">
+                El variador energiza el motor de la cinta (<code class="font-mono bg-zinc-200/80 px-1">%Q0.0</code>) y el encoder (<code class="font-mono bg-zinc-200/80 px-1">%ID10</code>) mide el avance milimétrico hasta que la pieza interrumpe el haz láser (<code class="font-mono bg-zinc-200/80 px-1">%I0.0</code>). El Gemelo Digital verifica que no exista deslizamiento en la banda.
+              </p>
+            </div>
+
+            <!-- Fase 2 -->
+            <div class="p-3 border border-ink/30 bg-paper/90">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <span class="font-mono text-xs font-bold text-cadAmber">FASE 02 · POSICIONAMIENTO CINEMÁTICO 6-DOF (090° – 180°)</span>
+                <button data-jump-stage="1" class="narrative-jump-btn px-2 py-0.5 border border-cadAmber text-cadAmber hover:bg-cadAmber hover:text-white font-mono text-[10px] transition cursor-pointer">
+                  VER EN 3D →
+                </button>
+              </div>
+              <p class="text-xs text-ink/85">
+                Con la pieza detenida, el controlador habilita el brazo robótico de 6 ejes (<code class="font-mono bg-zinc-200/80 px-1">%Q0.2</code>). El gemelo optimiza las curvas de aceleración mediante cinemática inversa para alinear la pieza bajo la prensa minimizando picos de torque.
+              </p>
+            </div>
+
+            <!-- Fase 3 -->
+            <div class="p-3 border border-ink/30 bg-paper/90">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <span class="font-mono text-xs font-bold text-cadRed">FASE 03 · ACTUACIÓN Y PRENSADO DE FUERZA (180° – 270°)</span>
+                <button data-jump-stage="2" class="narrative-jump-btn px-2 py-0.5 border border-cadRed text-cadRed hover:bg-cadRed hover:text-white font-mono text-[10px] transition cursor-pointer">
+                  VER EN 3D →
+                </button>
+              </div>
+              <p class="text-xs text-ink/85">
+                Una vez despejada el área, la electroválvula (<code class="font-mono bg-zinc-200/80 px-1">%Q0.1</code>) presuriza el cilindro neumático a <strong>6.4 bar</strong> hasta accionar el final de carrera inferior (<code class="font-mono bg-zinc-200/80 px-1">%I0.1</code>). El monitoreo continuo detecta caídas de presión o microfugas al instante.
+              </p>
+            </div>
+
+            <!-- Fase 4 -->
+            <div class="p-3 border border-ink/30 bg-paper/90">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <span class="font-mono text-xs font-bold text-cadGray">FASE 04 · RETRACCIÓN Y EVACUACIÓN (270° – 360°)</span>
+                <button data-jump-stage="3" class="narrative-jump-btn px-2 py-0.5 border border-cadGray text-cadGray hover:bg-cadGray hover:text-white font-mono text-[10px] transition cursor-pointer">
+                  VER EN 3D →
+                </button>
+              </div>
+              <p class="text-xs text-ink/85">
+                El vástago asciende, la cinta evacúa la pieza estampada y el nodo IIoT consolida la potencia consumida (<code class="font-mono bg-zinc-200/80 px-1">kW</code>) y la eficiencia global (<code class="font-mono bg-zinc-200/80 px-1">OEE</code>) antes de iniciar el siguiente ciclo.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tres Claves de Optimización -->
+        <section class="cad-section pt-3">
+          <div class="font-mono text-[10px] uppercase tracking-wider text-ink/60 mb-1">02 // BENEFICIOS DE INGENIERÍA DEMOSTRADOS</div>
+          <h3 class="font-serif text-xl text-ink mb-2">Tres claves que puedes experimentar en este plano</h3>
+          <ul class="space-y-2 text-xs text-ink/85 list-none">
+            <li class="pl-3 border-l-2 border-cadRed">
+              <strong>1. Gestión Térmica Predictiva (Derating):</strong> Al subir la consigna de ritmo (<em>Setpoint CPM</em>) hacia 50–60 piezas/min, observa cómo los servomotores cambian gradualmente a tonos cálidos. El gemelo calcula la temperatura de devanados para hallar el ritmo óptimo sin fatiga térmica.
+            </li>
+            <li class="pl-3 border-l-2 border-cadAmber">
+              <strong>2. Depuración Temporal (Slow-Motion):</strong> Con los divisores <code class="font-mono bg-zinc-200/80 px-1">1/12x</code>, <code class="font-mono bg-zinc-200/80 px-1">1/60x</code> y el arrastre sobre el cronograma de Gantt inferior, es posible auditar transiciones de señales I/O al milisegundo.
+            </li>
+            <li class="pl-3 border-l-2 border-cadBlue">
+              <strong>3. Puesta en Marcha Virtual Segura:</strong> La guarda perimetral y la auditoría automatizada permiten validar modificaciones de lógica PLC en el entorno digital antes de llevarlas a planta física.
+            </li>
+          </ul>
+        </section>
+
+      </div>
+
+      <!-- Pie del Cajón con Firma -->
+      <div class="px-4 py-2.5 border-t-2 border-ink bg-paper/95 flex items-center justify-between font-mono text-[10px]">
+        <span>AUTORÍA: <strong>Ing. Magda Diaz (IT)</strong> · <span class="text-cadRed">@eaciweb</span></span>
+        <span class="text-ink/60">NORMATIVA ISA-101 / ISO 1219</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCRIPT PRINCIPAL: SIMULACIÓN 3D, CINEMÁTICA, AUDIO WEB API Y AUDITORÍA -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. ESTADO MAESTRO DE LA SIMULACIÓN (RELOJ ÚNICO Y TELEMETRÍA)
+    // =========================================================================
+    const simState = {
+      masterAngle: 0,           // 0 a 360 grados del ciclo maestro
+      isPlaying: true,
+      targetCPM: 24,            // Consigna de piezas por minuto (6 - 60)
+      actualCPM: 24,            // Velocidad real con rampa de inercia
+      timeScale: 1.0,           // Escala temporal para cámara lenta (1, 1/12, 1/60, 1/200)
+      currentStage: 0,          // 0..3
+      torqueNm: 12.0,
+      pressureBar: 6.2,
+      powerKw: 1.5,
+      thermalLoad: 0.15,        // 0.0 (frío) a 1.0 (sobrecarga térmica)
+      showGuards: true,
+      showFlow: true,
+      showLabels: true,
+      cameraFocus: 'overview',  // overview, conveyor, sensor, robot, press, plc, guard
+      isAuditing: false,
+      audioEnabled: false,
+      torqueHistory: new Array(72).fill(14),
+      powerHistory: new Array(72).fill(1.4),
+    };
+
+    const STAGES_DATA = [
+      {
+        id: '01',
+        name: 'Transporte y Detección Óptica',
+        badge: 'ALIMENTACIÓN / SENSADO',
+        color: '#1D4ED8',
+        range: 'RANGO ENCODER: 000° – 090°',
+        desc: 'El variador activa el motor de la cinta (%Q0.0). El encoder incremental sincroniza el avance hasta que la pieza interrumpe el haz fotoeléctrico (%I0.0), disparando el flanco de parada exacta.'
+      },
+      {
+        id: '02',
+        name: 'Posicionamiento Cinemático 6-DOF',
+        badge: 'POSICIONAMIENTO / CINEMÁTICA',
+        color: '#B45309',
+        range: 'RANGO ENCODER: 090° – 180°',
+        desc: 'Con la cinta detenida, el controlador calcula la cinemática inversa del brazo de 6 ejes (%Q0.2) para alinear la pieza bajo la matriz de estampado y prepara la pinza neumática.'
+      },
+      {
+        id: '03',
+        name: 'Actuación y Prensado de Fuerza',
+        badge: 'ACTUACIÓN / PRENSADO',
+        color: '#C81E1E',
+        range: 'RANGO ENCODER: 180° – 270°',
+        desc: 'La electroválvula (%Q0.1) presuriza el cilindro vertical a 6.4 bar. El vástago desciende estampando la pieza hasta activar el final de carrera inferior (%I0.1).'
+      },
+      {
+        id: '04',
+        name: 'Retracción y Evacuación de Pieza',
+        badge: 'EVACUACIÓN / ESPERA',
+        color: '#52525B',
+        range: 'RANGO ENCODER: 270° – 360°',
+        desc: 'El cilindro retorna a reposo, el brazo libera la zona de interferencia y la cinta motorizada evacúa la pieza terminada mientras el Gemelo Digital registra el OEE del ciclo.'
+      }
+    ];
+
+    function showToast(title, msg, duration = 4000) {
+      const toast = document.getElementById('cad-toast');
+      document.getElementById('cad-toast-title').textContent = title;
+      document.getElementById('cad-toast-msg').textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => toast.classList.add('hidden'), duration);
+    }
+
+    // =========================================================================
+    // 2. SINTETIZADOR DE AUDIO INDUSTRIAL PROCEDURAL (WEB AUDIO API)
+    // =========================================================================
+    class IndustrialAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.isRunning = false;
+        this.masterGain = null;
+        this.servoOsc1 = null;
+        this.servoOsc2 = null;
+        this.servoGain = null;
+        this.servoFilter = null;
+        this.ambientSource = null;
+        this.ambientGain = null;
+        this.mediaStreamDest = null;
+        this.lastPressTrigger = false;
+      }
+
+      // Crea el grafo de audio bajo demanda y en silencio absoluto (ganancia 0)
+      init() {
+        if (this.ctx) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+
+        // Bus maestro que controla el silencio absoluto cuando AUDIO: OFF
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+        this.masterGain.connect(this.ctx.destination);
+
+        // Destino opcional para mezclar el audio procedural en el vídeo grabado
+        if (typeof this.ctx.createMediaStreamDestination === 'function') {
+          this.mediaStreamDest = this.ctx.createMediaStreamDestination();
+          this.masterGain.connect(this.mediaStreamDest);
+        }
+
+        // Zumbido armónico de servomotores y cinta transportadora
+        this.servoOsc1 = this.ctx.createOscillator();
+        this.servoOsc2 = this.ctx.createOscillator();
+        this.servoOsc1.type = 'sawtooth';
+        this.servoOsc2.type = 'triangle';
+
+        this.servoFilter = this.ctx.createBiquadFilter();
+        this.servoFilter.type = 'lowpass';
+        this.servoFilter.frequency.value = 240;
+        this.servoFilter.Q.value = 3.5;
+
+        this.servoGain = this.ctx.createGain();
+        this.servoGain.gain.setValueAtTime(0, this.ctx.currentTime);
+
+        this.servoOsc1.connect(this.servoFilter);
+        this.servoOsc2.connect(this.servoFilter);
+        this.servoFilter.connect(this.servoGain);
+        this.servoGain.connect(this.masterGain);
+
+        this.servoOsc1.start();
+        this.servoOsc2.start();
+
+        // Ruido ambiente suave de planta industrial (solo suena con AUDIO: ON)
+        const bufferLen = this.ctx.sampleRate * 2;
+        const noiseBuffer = this.ctx.createBuffer(1, bufferLen, this.ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < bufferLen; i++) {
+          const white = Math.random() * 2 - 1;
+          // Filtro brownian/pink suave para ambiente de nave
+          data[i] = (lastOut + 0.04 * white) / 1.04;
+          lastOut = data[i];
+          data[i] *= 1.8;
+        }
+
+        this.ambientSource = this.ctx.createBufferSource();
+        this.ambientSource.buffer = noiseBuffer;
+        this.ambientSource.loop = true;
+
+        const ambientFilter = this.ctx.createBiquadFilter();
+        ambientFilter.type = 'lowpass';
+        ambientFilter.frequency.value = 160;
+
+        this.ambientGain = this.ctx.createGain();
+        this.ambientGain.gain.setValueAtTime(0, this.ctx.currentTime);
+
+        this.ambientSource.connect(ambientFilter);
+        ambientFilter.connect(this.ambientGain);
+        this.ambientGain.connect(this.masterGain);
+
+        this.ambientSource.start();
+      }
+
+      // ÚNICO punto autorizado para activar o silenciar el motor de audio
+      async toggle() {
+        if (!this.isRunning) {
+          if (!this.ctx) {
+            this.init();
+          }
+          if (this.ctx.state === 'suspended') {
+            await this.ctx.resume();
+          }
+          this.isRunning = true;
+          const now = this.ctx.currentTime;
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setTargetAtTime(1.0, now, 0.04);
+          this.ambientGain.gain.setTargetAtTime(0.022, now, 0.06);
+        } else {
+          this.isRunning = false;
+          if (this.ctx) {
+            const now = this.ctx.currentTime;
+            this.masterGain.gain.cancelScheduledValues(now);
+            this.masterGain.gain.setTargetAtTime(0.0, now, 0.02);
+            this.servoGain.gain.setTargetAtTime(0.0, now, 0.02);
+            this.ambientGain.gain.setTargetAtTime(0.0, now, 0.02);
+            // Suspender el contexto tras el fade-out para garantizar 0% consumo y silencio absoluto
+            setTimeout(() => {
+              if (!this.isRunning && this.ctx && this.ctx.state === 'running') {
+                this.ctx.suspend();
+              }
+            }, 90);
+          }
+        }
+        return this.isRunning;
+      }
+
+      // Dispara pulso neumático (aire comprimido) solo si AUDIO: ON está activo
+      triggerPneumaticPulse(isExhaust = false) {
+        if (!this.isRunning || !this.ctx || this.ctx.state !== 'running') return;
+        const now = this.ctx.currentTime;
+        const duration = isExhaust ? 0.28 : 0.18;
+        const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+        const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          output[i] = Math.random() * 2 - 1;
+        }
+
+        const whiteNoise = this.ctx.createBufferSource();
+        whiteNoise.buffer = noiseBuffer;
+
+        const bandpass = this.ctx.createBiquadFilter();
+        bandpass.type = 'bandpass';
+        bandpass.frequency.setValueAtTime(isExhaust ? 1800 : 1100, now);
+        bandpass.frequency.exponentialRampToValueAtTime(isExhaust ? 600 : 2400, now + duration);
+        bandpass.Q.value = 1.8;
+
+        const env = this.ctx.createGain();
+        env.gain.setValueAtTime(0.001, now);
+        env.gain.linearRampToValueAtTime(0.11, now + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        whiteNoise.connect(bandpass);
+        bandpass.connect(env);
+        env.connect(this.masterGain);
+
+        whiteNoise.start(now);
+        whiteNoise.stop(now + duration);
+      }
+
+      update(state) {
+        // Garantizar que si está en OFF no se procese ni emita ningún sonido
+        if (!this.isRunning || !this.ctx || this.ctx.state !== 'running') return;
+        const now = this.ctx.currentTime;
+
+        if (!state.isPlaying) {
+          this.servoGain.gain.setTargetAtTime(0.004, now, 0.08);
+          return;
+        }
+
+        // Frecuencia proporcional a la velocidad real (CPM) y escala temporal
+        const speedNorm = (state.actualCPM / 60) * Math.max(0.15, Math.sqrt(state.timeScale));
+        const baseFreq = 58 + speedNorm * 135 + (state.torqueNm * 0.9);
+        this.servoOsc1.frequency.setTargetAtTime(baseFreq, now, 0.05);
+        this.servoOsc2.frequency.setTargetAtTime(baseFreq * 1.99, now, 0.05);
+        this.servoFilter.frequency.setTargetAtTime(180 + speedNorm * 650, now, 0.06);
+
+        const targetVol = Math.min(0.065, 0.015 + speedNorm * 0.045);
+        this.servoGain.gain.setTargetAtTime(targetVol, now, 0.06);
+
+        // Detectar flanco de activación de prensa (180° - 235°)
+        const pressActive = state.masterAngle >= 182 && state.masterAngle <= 230;
+        if (pressActive && !this.lastPressTrigger) {
+          this.triggerPneumaticPulse(false);
+        } else if (!pressActive && this.lastPressTrigger) {
+          this.triggerPneumaticPulse(true);
+        }
+        this.lastPressTrigger = pressActive;
+      }
+
+      getAudioTracks() {
+        if (this.isRunning && this.mediaStreamDest) {
+          return this.mediaStreamDest.stream.getAudioTracks();
+        }
+        return [];
+      }
+    }
+
+    const audioEngine = new IndustrialAudioEngine();
+
+    // =========================================================================
+    // 3. ESCENA 3D THREE.JS ESTILO ILUSTRACIÓN TÉCNICA CAD / CEL-SHADING
+    // =========================================================================
+    const canvas = document.getElementById('three-canvas');
+    const wrapper = document.getElementById('canvas-wrapper');
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: true // Necesario para grabación de vídeo
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+    const defaultCamPos = new THREE.Vector3(6.8, 5.2, 7.6);
+    const defaultCamTarget = new THREE.Vector3(0.0, 1.15, 0.0);
+    camera.position.copy(defaultCamPos);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 3.2;
+    controls.maxDistance = 16;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.target.copy(defaultCamTarget);
+
+    // Iluminación técnica limpia para Cel-Shading
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+    dirLight.position.set(6, 12, 8);
+    scene.add(dirLight);
+
+    const rimLight = new THREE.DirectionalLight(0xe0e7ff, 0.35);
+    rimLight.position.set(-7, 5, -6);
+    scene.add(rimLight);
+
+    // Textura gradiente de 3 tonos para MeshToonMaterial (Cel-shading)
+    function createToonGradient() {
+      const data = new Uint8Array([155, 215, 255]);
+      const tex = new THREE.DataTexture(data, 3, 1, THREE.RedFormat);
+      tex.minFilter = THREE.NearestFilter;
+      tex.magFilter = THREE.NearestFilter;
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const toonGradient = createToonGradient();
+
+    // Paleta de materiales técnicos CAD
+    const matBodyWhite = new THREE.MeshToonMaterial({ color: 0xf4f4f5, gradientMap: toonGradient });
+    const matBodyLight = new THREE.MeshToonMaterial({ color: 0xe4e4e7, gradientMap: toonGradient });
+    const matBodyMid   = new THREE.MeshToonMaterial({ color: 0xd4d4d8, gradientMap: toonGradient });
+    const matDarkMetal = new THREE.MeshToonMaterial({ color: 0x3f3f46, gradientMap: toonGradient });
+    const matBelt      = new THREE.MeshToonMaterial({ color: 0x27272a, gradientMap: toonGradient });
+    const matWorkpiece = new THREE.MeshToonMaterial({ color: 0x93c5fd, gradientMap: toonGradient });
+
+    // Materiales térmicos dinámicos (servomotores que se calientan con la carga)
+    const matServoMotor = new THREE.MeshToonMaterial({ color: 0x52525b, gradientMap: toonGradient });
+    const matConveyorMotor = new THREE.MeshToonMaterial({ color: 0x52525b, gradientMap: toonGradient });
+
+    const edgeLineMat = new THREE.LineBasicMaterial({ color: 0x18181b, linewidth: 1 });
+
+    // Helper para crear malla técnica con contornos de tinta oscura
+    function createCADMesh(geometry, material, parent, pos = [0, 0, 0], rot = [0, 0, 0]) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(...pos);
+      mesh.rotation.set(...rot);
+      const edges = new THREE.EdgesGeometry(geometry, 28);
+      const line = new THREE.LineSegments(edges, edgeLineMat);
+      mesh.add(line);
+      if (parent) parent.add(mesh);
+      return mesh;
+    }
+
+    // Suelo de referencia técnico (rejilla CAD en 3D)
+    const gridHelper = new THREE.GridHelper(12, 24, 0x18181b, 0xd4d4d8);
+    gridHelper.material.opacity = 0.35;
+    gridHelper.material.transparent = true;
+    scene.add(gridHelper);
+
+    // -------------------------------------------------------------------------
+    // SUBSISTEMA 1: CINTA TRANSPORTADORA MOTORIZADA + ENCODER INCREMENTAL
+    // -------------------------------------------------------------------------
+    const conveyorGroup = new THREE.Group();
+    scene.add(conveyorGroup);
+
+    // Bastidor principal de la cinta (eje X de -3.2 a +3.2)
+    createCADMesh(new THREE.BoxGeometry(6.4, 0.18, 1.05), matBodyLight, conveyorGroup, [0, 0.72, 0]);
+    // Patas estructurales
+    [-2.7, 0, 2.7].forEach(xPos => {
+      createCADMesh(new THREE.BoxGeometry(0.14, 0.65, 0.14), matBodyMid, conveyorGroup, [xPos, 0.325, 0.42]);
+      createCADMesh(new THREE.BoxGeometry(0.14, 0.65, 0.14), matBodyMid, conveyorGroup, [xPos, 0.325, -0.42]);
+    });
+
+    // Banda transportadora superior
+    createCADMesh(new THREE.BoxGeometry(6.2, 0.04, 0.86), matBelt, conveyorGroup, [0, 0.83, 0]);
+
+    // Marcas visuales sobre la banda que se desplazan con el movimiento
+    const beltSlats = [];
+    const slatCount = 12;
+    for (let i = 0; i < slatCount; i++) {
+      const slat = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, 0.01, 0.82),
+        new THREE.MeshBasicMaterial({ color: 0x71717a })
+      );
+      slat.position.set(-3.0 + (i * 6.0) / slatCount, 0.855, 0);
+      conveyorGroup.add(slat);
+      beltSlats.push(slat);
+    }
+
+    // Rodillos extremos y motor + Encoder incremental acoplado
+    const rollers = [];
+    [-3.1, 3.1].forEach((xPos, idx) => {
+      const roller = createCADMesh(
+        new THREE.CylinderGeometry(0.12, 0.12, 0.96, 16),
+        matDarkMetal,
+        conveyorGroup,
+        [xPos, 0.74, 0],
+        [Math.PI / 2, 0, 0]
+      );
+      rollers.push(roller);
+    });
+
+    // Motor de la cinta y rueda de Encoder con marcas radiales
+    createCADMesh(new THREE.CylinderGeometry(0.18, 0.18, 0.42, 16), matConveyorMotor, conveyorGroup, [-3.1, 0.74, 0.72], [Math.PI / 2, 0, 0]);
+    const encoderWheel = createCADMesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12), matBodyWhite, conveyorGroup, [-3.1, 0.74, 0.98], [Math.PI / 2, 0, 0]);
+    createCADMesh(new THREE.BoxGeometry(0.24, 0.03, 0.09), new THREE.MeshBasicMaterial({ color: 0xC81E1E }), encoderWheel, [0, 0, 0]);
+
+    // Pieza metálica manufacturada que recorre el ciclo
+    const workpiece = createCADMesh(new THREE.BoxGeometry(0.46, 0.16, 0.46), matWorkpiece, scene, [-2.6, 0.93, 0]);
+    const workpieceCap = createCADMesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 16), matBodyWhite, workpiece, [0, 0.1, 0]);
+
+    // -------------------------------------------------------------------------
+    // SUBSISTEMA 2: SENSOR FOTOELÉCTRICO DE PRESENCIA (HAZ LÁSER + DESTELLO)
+    // -------------------------------------------------------------------------
+    const sensorGroup = new THREE.Group();
+    sensorGroup.position.set(0.0, 0.85, 0);
+    scene.add(sensorGroup);
+
+    // Postes emisor (Z = +0.58) y receptor (Z = -0.58)
+    createCADMesh(new THREE.BoxGeometry(0.1, 0.34, 0.1), matDarkMetal, sensorGroup, [0, 0.15, 0.56]);
+    createCADMesh(new THREE.BoxGeometry(0.1, 0.34, 0.1), matDarkMetal, sensorGroup, [0, 0.15, -0.56]);
+
+    // Haz láser óptico
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0x1D4ED8, transparent: true, opacity: 0.75 });
+    const laserBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.05, 8), beamMat);
+    laserBeam.rotation.x = Math.PI / 2;
+    laserBeam.position.set(0, 0.16, 0);
+    sensorGroup.add(laserBeam);
+
+    // Esfera de destello óptico al detectar pieza
+    const flashMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0 });
+    const sensorFlash = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 16), flashMat);
+    sensorFlash.position.set(0, 0.16, 0.25);
+    sensorGroup.add(sensorFlash);
+
+    // -------------------------------------------------------------------------
+    // SUBSISTEMA 3: BRAZO ROBÓTICO ARTICULADO DE 6 EJES (KINEMATICS)
+    // -------------------------------------------------------------------------
+    const robotBaseGroup = new THREE.Group();
+    robotBaseGroup.position.set(-0.35, 0, -1.25);
+    scene.add(robotBaseGroup);
+
+    // Pedestal fijo
+    createCADMesh(new THREE.CylinderGeometry(0.36, 0.42, 0.45, 20), matBodyMid, robotBaseGroup, [0, 0.225, 0]);
+
+    // Eje 1: Cintura giratoria (Yaw)
+    const j1Group = new THREE.Group();
+    j1Group.position.set(0, 0.45, 0);
+    robotBaseGroup.add(j1Group);
+    createCADMesh(new THREE.CylinderGeometry(0.28, 0.3, 0.32, 20), matBodyWhite, j1Group, [0, 0.16, 0]);
+    createCADMesh(new THREE.CylinderGeometry(0.13, 0.13, 0.38, 14), matServoMotor, j1Group, [0, 0.24, 0], [0, 0, Math.PI / 2]);
+
+    // Eje 2: Hombro (Pitch)
+    const j2Group = new THREE.Group();
+    j2Group.position.set(0, 0.24, 0);
+    j1Group.add(j2Group);
+    createCADMesh(new THREE.BoxGeometry(0.22, 0.95, 0.22), matBodyWhite, j2Group, [0, 0.475, 0]);
+
+    // Eje 3: Codo (Pitch)
+    const j3Group = new THREE.Group();
+    j3Group.position.set(0, 0.95, 0);
+    j2Group.add(j3Group);
+    createCADMesh(new THREE.CylinderGeometry(0.11, 0.11, 0.32, 14), matServoMotor, j3Group, [0, 0, 0], [0, 0, Math.PI / 2]);
+    createCADMesh(new THREE.BoxGeometry(0.17, 0.82, 0.17), matBodyLight, j3Group, [0, 0.41, 0]);
+
+    // Eje 4-5-6: Muñeca esférica de 3 ejes y pinza paralela
+    const j4WristGroup = new THREE.Group();
+    j4WristGroup.position.set(0, 0.82, 0);
+    j3Group.add(j4WristGroup);
+    createCADMesh(new THREE.CylinderGeometry(0.08, 0.09, 0.22, 12), matServoMotor, j4WristGroup, [0, 0.11, 0]);
+
+    const gripperBase = createCADMesh(new THREE.BoxGeometry(0.26, 0.08, 0.14), matDarkMetal, j4WristGroup, [0, 0.25, 0]);
+    const fingerLeft = createCADMesh(new THREE.BoxGeometry(0.04, 0.18, 0.1), matBodyWhite, gripperBase, [-0.09, 0.12, 0]);
+    const fingerRight = createCADMesh(new THREE.BoxGeometry(0.04, 0.18, 0.1), matBodyWhite, gripperBase, [0.09, 0.12, 0]);
+
+    // -------------------------------------------------------------------------
+    // SUBSISTEMA 4: ACTUADOR NEUMÁTICO DE ESTAMPADO / PRENSADO VERTICAL
+    // -------------------------------------------------------------------------
+    const pressGroup = new THREE.Group();
+    pressGroup.position.set(0.35, 0, 0);
+    scene.add(pressGroup);
+
+    // Puente estructural en C / Pórtico
+    createCADMesh(new THREE.BoxGeometry(0.24, 1.85, 0.24), matBodyMid, pressGroup, [0, 0.925, -0.68]);
+    createCADMesh(new THREE.BoxGeometry(0.45, 0.22, 0.95), matBodyWhite, pressGroup, [0, 1.82, -0.32]);
+    // Matriz inferior fija
+    createCADMesh(new THREE.BoxGeometry(0.55, 0.08, 0.55), matDarkMetal, pressGroup, [0, 0.86, 0]);
+
+    // Cuerpo del cilindro neumático
+    createCADMesh(new THREE.CylinderGeometry(0.18, 0.18, 0.52, 18), matBodyLight, pressGroup, [0, 1.56, 0]);
+
+    // Vástago móvil y matriz superior de estampado
+    const pressRamGroup = new THREE.Group();
+    pressRamGroup.position.set(0, 1.32, 0);
+    pressGroup.add(pressRamGroup);
+    createCADMesh(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 12), matDarkMetal, pressRamGroup, [0, -0.1, 0]);
+    createCADMesh(new THREE.BoxGeometry(0.42, 0.12, 0.42), matBodyWhite, pressRamGroup, [0, -0.32, 0]);
+
+    // -------------------------------------------------------------------------
+    // SUBSISTEMA 5: UNIDAD PLC EN RIEL DIN + MÓDULOS I/O Y LEDS
+    // -------------------------------------------------------------------------
+    const plcGroup = new THREE.Group();
+    plcGroup.position.set(-2.3, 0, 1.35);
+    plcGroup.rotation.y = 0.35;
+    scene.add(plcGroup);
+
+    // Pedestal y gabinete abierto CAD
+    createCADMesh(new THREE.BoxGeometry(0.18, 1.05, 0.18), matBodyMid, plcGroup, [0, 0.525, 0]);
+    createCADMesh(new THREE.BoxGeometry(1.15, 0.65, 0.12), matBodyLight, plcGroup, [0, 1.25, 0]);
+
+    // CPU + 3 Módulos I/O
+    const ledMaterials = [];
+    [-0.36, -0.12, 0.12, 0.36].forEach((xOff, idx) => {
+      createCADMesh(new THREE.BoxGeometry(0.21, 0.46, 0.18), matBodyWhite, plcGroup, [xOff, 1.25, 0.12]);
+      // LEDs de estado en cada módulo
+      const ledMat = new THREE.MeshBasicMaterial({ color: idx === 0 ? 0x16a34a : 0x1d4ed8 });
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), ledMat);
+      led.position.set(xOff - 0.04, 1.4, 0.215);
+      plcGroup.add(led);
+      ledMaterials.push(ledMat);
+    });
+
+    // -------------------------------------------------------------------------
+    // SUBSISTEMA 6: ENVOLVENTE DE SEGURIDAD (GUARDA TRANSPARENTE + LÍNEAS DISCONTINUAS)
+    // -------------------------------------------------------------------------
+    const guardGroup = new THREE.Group();
+    scene.add(guardGroup);
+
+    const gW = 6.9, gH = 2.25, gD = 3.5;
+    // Postes de esquina
+    [[-gW/2, -gD/2], [gW/2, -gD/2], [-gW/2, gD/2], [gW/2, gD/2]].forEach(([gx, gz]) => {
+      createCADMesh(new THREE.BoxGeometry(0.08, gH, 0.08), matDarkMetal, guardGroup, [gx, gH/2, gz]);
+    });
+
+    // Paneles de policarbonato transparente y líneas discontinuas de perímetro
+    const glassMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const guardBoxGeo = new THREE.BoxGeometry(gW, gH, gD);
+    const guardBoxMesh = new THREE.Mesh(guardBoxGeo, glassMat);
+    guardBoxMesh.position.set(0, gH/2, 0);
+    guardGroup.add(guardBoxMesh);
+
+    const dashedEdges = new THREE.EdgesGeometry(guardBoxGeo);
+    const dashedMat = new THREE.LineDashedMaterial({
+      color: 0x18181b,
+      dashSize: 0.18,
+      gapSize: 0.12,
+    });
+    const guardLines = new THREE.LineSegments(dashedEdges, dashedMat);
+    guardLines.computeLineDistances();
+    guardLines.position.set(0, gH/2, 0);
+    guardGroup.add(guardLines);
+
+    // -------------------------------------------------------------------------
+    // NODO VIRTUAL "GEMELO DIGITAL" Y FLUJOS DE DATOS / ENERGÍA IIoT
+    // -------------------------------------------------------------------------
+    const twinNodeGroup = new THREE.Group();
+    twinNodeGroup.position.set(2.35, 2.25, -1.25);
+    scene.add(twinNodeGroup);
+
+    const twinCoreGeo = new THREE.OctahedronGeometry(0.32, 1);
+    const twinCoreMat = new THREE.MeshBasicMaterial({ color: 0xC81E1E, wireframe: true });
+    const twinCore = new THREE.Mesh(twinCoreGeo, twinCoreMat);
+    twinNodeGroup.add(twinCore);
+
+    const twinRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.46, 0.012, 8, 36),
+      new THREE.MeshBasicMaterial({ color: 0x18181b })
+    );
+    twinRing.rotation.x = Math.PI / 3;
+    twinNodeGroup.add(twinRing);
+
+    // Tuberías/Curvas de flujo de datos y energía entre PLC, Subsistemas y Gemelo Digital
+    const flowGroup = new THREE.Group();
+    scene.add(flowGroup);
+
+    const flowLineMat = new THREE.LineBasicMaterial({ color: 0x1D4ED8 });
+
+    const curves = [
+      // PLC -> Sensor Óptico
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.3, 1.25, 1.35),
+        new THREE.Vector3(-1.2, 0.15, 1.1),
+        new THREE.Vector3(0.0, 0.85, 0.56)
+      ]),
+      // PLC -> Robot 6-Ejes
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.3, 1.25, 1.35),
+        new THREE.Vector3(-1.6, 0.15, -0.3),
+        new THREE.Vector3(-0.35, 0.45, -1.25)
+      ]),
+      // PLC -> Prensa Neumática
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.3, 1.25, 1.35),
+        new THREE.Vector3(-0.5, 0.15, 0.95),
+        new THREE.Vector3(0.35, 1.55, -0.45)
+      ]),
+      // PLC -> Nodo Gemelo Digital (Telemetría IIoT ascendente)
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.3, 1.55, 1.35),
+        new THREE.Vector3(0.1, 2.35, 0.35),
+        new THREE.Vector3(2.35, 2.25, -1.25)
+      ]),
+      // Robot -> Nodo Gemelo Digital (Feedback cinemático)
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.35, 1.45, -1.25),
+        new THREE.Vector3(1.0, 2.1, -1.35),
+        new THREE.Vector3(2.35, 2.25, -1.25)
+      ])
+    ];
+
+    curves.forEach(curve => {
+      const pts = curve.getPoints(36);
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const line = new THREE.Line(geo, flowLineMat);
+      flowGroup.add(line);
+    });
+
+    // Partículas viajando por las curvas de telemetría
+    const flowParticles = [];
+    const particleGeo = new THREE.SphereGeometry(0.045, 8, 8);
+    const particleMat = new THREE.MeshBasicMaterial({ color: 0x1D4ED8 });
+
+    curves.forEach((curve, cIdx) => {
+      for (let i = 0; i < 4; i++) {
+        const mesh = new THREE.Mesh(particleGeo, particleMat);
+        flowGroup.add(mesh);
+        flowParticles.push({
+          mesh,
+          curve,
+          offset: (i / 4) + (cIdx * 0.13),
+          speed: 0.45 + (cIdx * 0.05)
+        });
+      }
+    });
+
+    // =========================================================================
+    // 4. GLOBOS DE DIBUJO TÉCNICO (CALLOUTS CAD 1 A 6 PROYECTADOS A 2D)
+    // =========================================================================
+    const CALLOUT_DEFS = [
+      { id: 1, key: 'conveyor', title: 'CINTA & ENCODER', anchor: new THREE.Vector3(-2.85, 0.95, 0.85), offset: [-65, -45] },
+      { id: 2, key: 'sensor',   title: 'SENSOR ÓPTICO',   anchor: new THREE.Vector3(0.0, 1.18, 0.56),   offset: [0, -65] },
+      { id: 3, key: 'robot',    title: 'ROBOT 6-EJES',    anchor: new THREE.Vector3(-0.35, 1.85, -1.25),offset: [-75, -55] },
+      { id: 4, key: 'press',    title: 'PRENSA NEUMÁTICA',anchor: new THREE.Vector3(0.35, 1.92, 0.0),   offset: [75, -55] },
+      { id: 5, key: 'plc',      title: 'UNIDAD PLC I/O',  anchor: new THREE.Vector3(-2.3, 1.55, 1.35),  offset: [-70, -45] },
+      { id: 6, key: 'twin',     title: 'NODO GEMELO IIoT',anchor: new THREE.Vector3(2.35, 2.55, -1.25), offset: [75, -45] }
+    ];
+
+    const calloutsContainer = document.getElementById('callouts-container');
+    const calloutSvg = document.getElementById('callout-lines-svg');
+    const calloutElements = [];
+
+    CALLOUT_DEFS.forEach(item => {
+      // Crear línea guía SVG
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      line.setAttribute('fill', 'none');
+      line.setAttribute('stroke', '#18181B');
+      line.setAttribute('stroke-width', '1.25');
+      calloutSvg.appendChild(line);
+
+      const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      dot.setAttribute('r', '3');
+      dot.setAttribute('fill', '#C81E1E');
+      calloutSvg.appendChild(dot);
+
+      // Crear globo interactivo HTML
+      const badge = document.createElement('button');
+      badge.className = 'callout-badge pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 flex items-center gap-1.5 px-2 py-0.5 bg-paper border border-ink font-mono text-[10px] shadow-sm cursor-pointer';
+      badge.innerHTML = `<span class="font-bold text-cadRed">0${item.id}</span><span class="font-semibold hidden sm:inline">${item.title}</span>`;
+      badge.addEventListener('click', () => focusSubsystem(item.key));
+      calloutsContainer.appendChild(badge);
+
+      calloutElements.push({ item, line, dot, badge });
+    });
+
+    function updateCalloutsProjection() {
+      const width = wrapper.clientWidth;
+      const height = wrapper.clientHeight;
+      calloutSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+
+      const visible = simState.showLabels;
+      calloutsContainer.style.display = visible ? 'block' : 'none';
+      calloutSvg.style.display = visible ? 'block' : 'none';
+      if (!visible) return;
+
+      const tempV = new THREE.Vector3();
+      calloutElements.forEach(({ item, line, dot, badge }) => {
+        tempV.copy(item.anchor).project(camera);
+        if (tempV.z > 1) {
+          badge.style.display = 'none';
+          line.style.display = 'none';
+          dot.style.display = 'none';
+          return;
+        }
+        badge.style.display = 'flex';
+        line.style.display = 'block';
+        dot.style.display = 'block';
+
+        const x = (tempV.x * 0.5 + 0.5) * width;
+        const y = (-(tempV.y * 0.5) + 0.5) * height;
+
+        // Mantener globos dentro de márgenes seguros
+        const bx = Math.max(48, Math.min(width - 48, x + item.offset[0]));
+        const by = Math.max(42, Math.min(height - 32, y + item.offset[1]));
+
+        badge.style.left = `${bx}px`;
+        badge.style.top = `${by}px`;
+
+        dot.setAttribute('cx', x.toFixed(1));
+        dot.setAttribute('cy', y.toFixed(1));
+
+        const elbowX = x + item.offset[0] * 0.45;
+        line.setAttribute('points', `${x.toFixed(1)},${y.toFixed(1)} ${elbowX.toFixed(1)},${by.toFixed(1)} ${bx.toFixed(1)},${by.toFixed(1)}`);
+      });
+    }
+
+    // =========================================================================
+    // 5. ENFOQUE DE CÁMARA SUAVE POR SUBSISTEMA
+    // =========================================================================
+    let camAnimTargetPos = null;
+    let camAnimLookAt = null;
+
+    const FOCUS_PRESETS = {
+      overview: { pos: new THREE.Vector3(6.8, 5.2, 7.6), target: new THREE.Vector3(0, 1.15, 0), label: 'CELDA COMPLETA (ISOMÉTRICA)' },
+      conveyor: { pos: new THREE.Vector3(-3.8, 2.4, 3.6), target: new THREE.Vector3(-2.1, 0.85, 0.2), label: '01 · CINTA MOTORIZADA & ENCODER' },
+      sensor:   { pos: new THREE.Vector3(1.6, 2.2, 2.6),  target: new THREE.Vector3(0.0, 1.0, 0.0),  label: '02 · SENSOR FOTOELÉCTRICO' },
+      robot:    { pos: new THREE.Vector3(2.8, 3.3, 2.4),  target: new THREE.Vector3(-0.35, 1.3, -1.0),label: '03 · BRAZO ROBÓTICO 6-EJES' },
+      press:    { pos: new THREE.Vector3(2.9, 2.7, 2.9),  target: new THREE.Vector3(0.35, 1.3, 0.0), label: '04 · ACTUADOR PRENSA NEUMÁTICA' },
+      plc:      { pos: new THREE.Vector3(-3.6, 2.4, 3.8), target: new THREE.Vector3(-2.3, 1.25, 1.35),label: '05 · CONTROLADOR PLC & I/O' },
+      twin:     { pos: new THREE.Vector3(4.5, 3.6, 2.2),  target: new THREE.Vector3(2.35, 2.2, -1.25),label: '06 · NODO GEMELO DIGITAL IIoT' }
+    };
+
+    function focusSubsystem(key) {
+      const preset = FOCUS_PRESETS[key] || FOCUS_PRESETS.overview;
+      simState.cameraFocus = key;
+      camAnimTargetPos = preset.pos.clone();
+      camAnimLookAt = preset.target.clone();
+      document.getElementById('camera-focus-label').textContent = preset.label;
+    }
+
+    // Cancelar transición automática si el usuario arrastra manualmente
+    controls.addEventListener('start', () => {
+      camAnimTargetPos = null;
+      camAnimLookAt = null;
+    });
+
+    // =========================================================================
+    // 6. CINEMÁTICA Y LÓGICA DEL CICLO DE TRABAJO (0° A 360°)
+    // =========================================================================
+    function updateKinematicsAndPhysics(dt) {
+      // Rampa de inercia real para velocidad de línea (CPM)
+      const inertiaRate = 2.4; // Aceleración gradual realista
+      simState.actualCPM += (simState.targetCPM - simState.actualCPM) * Math.min(1, dt * inertiaRate);
+
+      // Avanzar ángulo maestro si está en reproducción
+      if (simState.isPlaying) {
+        const degreesPerSec = (simState.actualCPM / 60) * 360 * simState.timeScale;
+        simState.masterAngle = (simState.masterAngle + degreesPerSec * dt) % 360;
+      }
+
+      const deg = simState.masterAngle;
+      const rad = THREE.MathUtils.degToRad(deg);
+
+      // Determinar etapa actual (0..3)
+      let stageIdx = 0;
+      if (deg >= 270) stageIdx = 3;
+      else if (deg >= 180) stageIdx = 2;
+      else if (deg >= 90) stageIdx = 1;
+      else stageIdx = 0;
+
+      if (stageIdx !== simState.currentStage) {
+        simState.currentStage = stageIdx;
+        refreshStageUI();
+      }
+
+      // 1. Movimiento de pieza y cinta transportadora
+      let pieceX = 0.0;
+      let beltMoving = false;
+      if (deg < 90) {
+        // Avance desde entrada (-2.6) hasta estación (0.0)
+        const t = deg / 90;
+        const ease = 1 - Math.pow(1 - t, 1.4);
+        pieceX = THREE.MathUtils.lerp(-2.6, 0.0, ease);
+        beltMoving = true;
+      } else if (deg < 135) {
+        pieceX = 0.0;
+      } else if (deg < 180) {
+        // Robot desplaza la pieza ligeramente hacia la matriz de prensa (+0.35)
+        const t = (deg - 135) / 45;
+        pieceX = THREE.MathUtils.lerp(0.0, 0.35, t);
+      } else if (deg < 270) {
+        // Pieza bajo prensa
+        pieceX = 0.35;
+      } else {
+        // Evacuación desde +0.35 hasta +2.8
+        const t = (deg - 270) / 90;
+        pieceX = THREE.MathUtils.lerp(0.35, 2.85, t * t * 0.4 + t * 0.6);
+        beltMoving = true;
+      }
+      workpiece.position.x = pieceX;
+
+      // Deformación sutil de la tapa al ser estampada
+      const stamped = deg >= 215 && deg <= 355;
+      workpieceCap.scale.y = stamped ? 0.55 : 1.0;
+      workpieceCap.position.y = stamped ? 0.085 : 0.1;
+
+      // Animación de banda, rodillos y encoder
+      if (beltMoving) {
+        const beltSpeed = (simState.actualCPM / 60) * dt * 2.8 * simState.timeScale;
+        beltSlats.forEach(slat => {
+          slat.position.x += beltSpeed;
+          if (slat.position.x > 3.0) slat.position.x -= 6.0;
+        });
+        rollers.forEach(r => { r.rotation.y -= beltSpeed * 6; });
+      }
+      encoderWheel.rotation.y = -rad * 2;
+
+      // 2. Sensor fotoeléctrico de presencia (%I0.0)
+      const sensorBlocked = Math.abs(pieceX - 0.0) < 0.38;
+      if (sensorBlocked) {
+        beamMat.color.setHex(0xC81E1E);
+        sensorFlash.position.z = 0.24;
+        flashMat.opacity = 0.65 + 0.35 * Math.sin(deg * 0.4);
+        sensorFlash.scale.setScalar(1.0 + 0.25 * Math.sin(deg * 0.5));
+      } else {
+        beamMat.color.setHex(0x1D4ED8);
+        flashMat.opacity = 0.0;
+      }
+
+      // 3. Cinemática del Brazo Robótico de 6 Ejes
+      let j1Yaw = 0, j2Shoulder = -0.35, j3Elbow = 0.95, j4Wrist = -0.6, gripOpen = 0.09;
+      if (deg >= 90 && deg < 180) {
+        const t = (deg - 90) / 90;
+        if (t < 0.45) {
+          // Aproximación a pieza en estación de sensado
+          const k = t / 0.45;
+          j1Yaw = THREE.MathUtils.lerp(0.0, -0.28, k);
+          j2Shoulder = THREE.MathUtils.lerp(-0.35, 0.32, k);
+          j3Elbow = THREE.MathUtils.lerp(0.95, 0.78, k);
+          gripOpen = THREE.MathUtils.lerp(0.10, 0.065, k);
+        } else {
+          // Traslado hacia matriz de prensa (x = +0.35)
+          const k = (t - 0.45) / 0.55;
+          j1Yaw = THREE.MathUtils.lerp(-0.28, -0.62, k);
+          j2Shoulder = THREE.MathUtils.lerp(0.32, 0.26, k);
+          j3Elbow = THREE.MathUtils.lerp(0.78, 0.85, k);
+          gripOpen = 0.065;
+        }
+      } else if (deg >= 180 && deg < 270) {
+        // Retirada rápida a posición segura durante prensado
+        const k = Math.min(1, (deg - 180) / 35);
+        j1Yaw = THREE.MathUtils.lerp(-0.62, 0.15, k);
+        j2Shoulder = THREE.MathUtils.lerp(0.26, -0.42, k);
+        j3Elbow = THREE.MathUtils.lerp(0.85, 1.05, k);
+        gripOpen = 0.10;
+      } else {
+        // Espera / retorno suave
+        const k = deg >= 270 ? (deg - 270) / 90 : 1;
+        j1Yaw = THREE.MathUtils.lerp(0.15, 0.0, k);
+        j2Shoulder = THREE.MathUtils.lerp(-0.42, -0.35, k);
+        j3Elbow = THREE.MathUtils.lerp(1.05, 0.95, k);
+        gripOpen = 0.10;
+      }
+
+      j1Group.rotation.y = j1Yaw;
+      j2Group.rotation.z = -j2Shoulder;
+      j3Group.rotation.z = -j3Elbow;
+      j4WristGroup.rotation.z = j2Shoulder + j3Elbow - 1.55;
+      fingerLeft.position.x = -gripOpen;
+      fingerRight.position.x = gripOpen;
+
+      // 4. Actuador Neumático de Prensado Vertical
+      let pressStroke = 0; // 0 = arriba, 1 = abajo estampando
+      if (deg >= 180 && deg < 270) {
+        const pNorm = (deg - 180) / 90;
+        if (pNorm < 0.35) pressStroke = pNorm / 0.35;
+        else if (pNorm < 0.70) pressStroke = 1.0;
+        else pressStroke = 1.0 - (pNorm - 0.70) / 0.30;
+      }
+      pressRamGroup.position.y = 1.32 - pressStroke * 0.24;
+
+      // 5. Cálculo físico de Torque, Presión, Potencia y Carga Térmica
+      const speedFactor = simState.actualCPM / 60;
+      let baseTorque = 8.5 + speedFactor * 14.0;
+      if (stageIdx === 1) baseTorque += 16.5 * Math.sin(((deg - 90) / 90) * Math.PI); // Esfuerzo cinemático brazo
+      if (stageIdx === 2) baseTorque += 6.0;
+      simState.torqueNm = baseTorque;
+
+      simState.pressureBar = (deg >= 180 && deg < 250) ? 6.45 : 6.15 - speedFactor * 0.15;
+      simState.powerKw = (simState.torqueNm * (0.6 + speedFactor * 1.8)) / 18.0;
+
+      // Carga térmica acumulada por velocidad alta (CPM)
+      const targetThermal = Math.max(0.05, Math.min(1.0, (simState.actualCPM - 10) / 48));
+      simState.thermalLoad += (targetThermal - simState.thermalLoad) * Math.min(1, dt * 0.35);
+
+      // Cambio gradual de color térmico en los servomotores (Gris técnico -> Naranja -> Rojo cálido)
+      const coldColor = new THREE.Color(0x52525b);
+      const warmColor = new THREE.Color(0xd97706);
+      const hotColor  = new THREE.Color(0xdc2626);
+      const currentThermalColor = new THREE.Color();
+      if (simState.thermalLoad < 0.5) {
+        currentThermalColor.lerpColors(coldColor, warmColor, simState.thermalLoad * 2);
+      } else {
+        currentThermalColor.lerpColors(warmColor, hotColor, (simState.thermalLoad - 0.5) * 2);
+      }
+      matServoMotor.color.copy(currentThermalColor);
+      matConveyorMotor.color.copy(currentThermalColor);
+
+      // 6. Coloreado dinámico de Flujos de Energía/Datos y Partículas IIoT
+      const phaseColorHex = [0x1D4ED8, 0xB45309, 0xC81E1E, 0x52525B][stageIdx];
+      flowLineMat.color.setHex(phaseColorHex);
+      particleMat.color.setHex(phaseColorHex);
+
+      guardGroup.visible = simState.showGuards;
+      flowGroup.visible = simState.showFlow;
+
+      // Rotación del nodo holográfico del Gemelo Digital
+      twinCore.rotation.y += dt * (0.8 + speedFactor * 2.0);
+      twinCore.rotation.x += dt * 0.4;
+      twinRing.rotation.z -= dt * 0.6;
+      twinCoreMat.color.setHex(phaseColorHex);
+
+      // Mover partículas IIoT a lo largo de las curvas
+      if (simState.showFlow) {
+        const pStep = dt * (0.35 + speedFactor * 0.9) * (simState.isPlaying ? Math.max(0.15, simState.timeScale) : 0.1);
+        flowParticles.forEach(p => {
+          p.offset = (p.offset + pStep * p.speed) % 1;
+          const pos = p.curve.getPointAt(p.offset);
+          p.mesh.position.copy(pos);
+        });
+      }
+
+      // Parpadeo de LEDs del PLC en escena 3D
+      if (ledMaterials[1]) ledMaterials[1].color.setHex(sensorBlocked ? 0xf59e0b : 0x27272a);
+      if (ledMaterials[2]) ledMaterials[2].color.setHex(pressStroke > 0.5 ? 0xdc2626 : 0x27272a);
+      if (ledMaterials[3]) ledMaterials[3].color.setHex(Math.sin(performance.now() * 0.02) > 0 ? 0x2563eb : 0x27272a);
+
+      // Actualizar historial de gráfica energética
+      if (simState.isPlaying && Math.random() < 0.35) {
+        simState.torqueHistory.push(simState.torqueNm);
+        simState.torqueHistory.shift();
+        simState.powerHistory.push(simState.powerKw);
+        simState.powerHistory.shift();
+      }
+
+      return { beltMoving, sensorBlocked, pressBottomReached: pressStroke > 0.92, valveOpen: deg >= 180 && deg < 245, robotEnabled: stageIdx === 1 };
+    }
+
+    // =========================================================================
+    // 7. ACTUALIZACIÓN DE INTERFAZ HUD Y GRÁFICA CANVAS 2D
+    // =========================================================================
+    function refreshStageUI() {
+      const st = STAGES_DATA[simState.currentStage];
+      document.getElementById('stage-number').textContent = st.id;
+      document.getElementById('stage-title').textContent = st.name;
+      document.getElementById('stage-angle-range').textContent = st.range;
+      document.getElementById('stage-description').textContent = st.desc;
+
+      const badge = document.getElementById('stage-badge');
+      badge.textContent = st.badge;
+      badge.style.backgroundColor = st.color;
+
+      document.querySelectorAll('.stage-btn').forEach((btn, idx) => {
+        if (idx === simState.currentStage) {
+          btn.className = 'stage-btn text-left px-2 py-1.5 border border-ink bg-ink text-paper cursor-pointer transition';
+        } else {
+          btn.className = 'stage-btn text-left px-2 py-1.5 border border-ink/40 bg-paper text-ink hover:border-ink cursor-pointer transition';
+        }
+      });
+    }
+
+    function setIOBadge(id, isActive, activeBg = 'bg-emerald-700') {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (isActive) {
+        el.textContent = 'TRUE';
+        el.className = `px-1.5 py-0.2 ${activeBg} text-white text-[10px] font-semibold`;
+      } else {
+        el.textContent = 'FALSE';
+        el.className = 'px-1.5 py-0.2 bg-zinc-200 text-ink/70 text-[10px]';
+      }
+    }
+
+    const chartCanvas = document.getElementById('telemetry-chart');
+    const chartCtx = chartCanvas.getContext('2d');
+
+    function drawTelemetryChart() {
+      const rect = chartCanvas.parentElement.getBoundingClientRect();
+      if (chartCanvas.width !== Math.floor(rect.width) || chartCanvas.height !== Math.floor(rect.height)) {
+        chartCanvas.width = Math.floor(rect.width);
+        chartCanvas.height = Math.floor(rect.height);
+      }
+      const w = chartCanvas.width;
+      const h = chartCanvas.height;
+      chartCtx.clearRect(0, 0, w, h);
+
+      // Rejilla milimetrada sutil
+      chartCtx.strokeStyle = 'rgba(24,24,27,0.08)';
+      chartCtx.lineWidth = 1;
+      for (let x = 0; x < w; x += 24) {
+        chartCtx.beginPath(); chartCtx.moveTo(x, 0); chartCtx.lineTo(x, h); chartCtx.stroke();
+      }
+      for (let y = 0; y < h; y += 24) {
+        chartCtx.beginPath(); chartCtx.moveTo(0, y); chartCtx.lineTo(w, y); chartCtx.stroke();
+      }
+
+      // Curva de Torque (Tinta negra)
+      chartCtx.strokeStyle = '#18181B';
+      chartCtx.lineWidth = 1.6;
+      chartCtx.beginPath();
+      simState.torqueHistory.forEach((val, i) => {
+        const px = (i / (simState.torqueHistory.length - 1)) * w;
+        const py = h - Math.min(h - 6, Math.max(6, (val / 45) * h));
+        if (i === 0) chartCtx.moveTo(px, py);
+        else chartCtx.lineTo(px, py);
+      });
+      chartCtx.stroke();
+
+      // Curva de Potencia kW (Rojo CAD)
+      chartCtx.strokeStyle = '#C81E1E';
+      chartCtx.lineWidth = 1.5;
+      chartCtx.beginPath();
+      simState.powerHistory.forEach((val, i) => {
+        const px = (i / (simState.powerHistory.length - 1)) * w;
+        const py = h - Math.min(h - 6, Math.max(6, (val / 3.5) * h));
+        if (i === 0) chartCtx.moveTo(px, py);
+        else chartCtx.lineTo(px, py);
+      });
+      chartCtx.stroke();
+    }
+
+    function updateHUD(signals) {
+      const degStr = simState.masterAngle.toFixed(1).padStart(5, '0') + '°';
+      document.getElementById('telem-encoder').textContent = degStr;
+      document.getElementById('timeline-angle-label').textContent = degStr;
+      document.getElementById('telem-torque').textContent = `${simState.torqueNm.toFixed(1)} Nm`;
+      document.getElementById('telem-pressure').textContent = `${simState.pressureBar.toFixed(1)} bar`;
+      document.getElementById('power-kw-readout').textContent = `${simState.powerKw.toFixed(2)} kW`;
+
+      // Temperatura calculada por el Gemelo Digital
+      const tempC = 32 + simState.thermalLoad * 44;
+      const tempEl = document.getElementById('telem-temp');
+      const tempStatus = tempC > 64 ? 'ALTA (DERATING)' : tempC > 50 ? 'TEMPLADA' : 'NOMINAL';
+      tempEl.textContent = `${tempC.toFixed(1)} °C (${tempStatus})`;
+      tempEl.style.color = tempC > 64 ? '#C81E1E' : tempC > 50 ? '#B45309' : '#18181B';
+
+      // I/O PLC
+      setIOBadge('io-i00', signals.sensorBlocked, 'bg-cadBlue');
+      setIOBadge('io-i01', signals.pressBottomReached, 'bg-cadBlue');
+      setIOBadge('io-q00', signals.beltMoving, 'bg-emerald-700');
+      setIOBadge('io-q01', signals.valveOpen, 'bg-cadRed');
+      setIOBadge('io-q02', signals.robotEnabled, 'bg-cadAmber');
+
+      // Velocidad CPM real vs Consigna
+      document.getElementById('actual-cpm-display').textContent = simState.actualCPM.toFixed(1);
+      const pct = ((simState.actualCPM - 6) / 54) * 100;
+      document.getElementById('cpm-bar-fill').style.width = `${Math.max(4, Math.min(100, pct))}%`;
+
+      // Cursor del Cronograma Gantt (0% a 100%)
+      const ganttPct = (simState.masterAngle / 360) * 100;
+      document.getElementById('gantt-playhead').style.left = `${ganttPct}%`;
+
+      drawTelemetryChart();
+    }
+
+    // =========================================================================
+    // 8. EVENTOS DE INTERACCIÓN DEL USUARIO (CONTROLES Y SCRUBBING GANTT)
+    // =========================================================================
+    // Toggles de barra superior
+    function bindToggleButton(btnId, stateKey) {
+      const btn = document.getElementById(btnId);
+      btn.addEventListener('click', () => {
+        simState[stateKey] = !simState[stateKey];
+        if (simState[stateKey]) {
+          btn.classList.remove('bg-paper', 'text-ink');
+          btn.classList.add('bg-ink', 'text-paper');
+        } else {
+          btn.classList.remove('bg-ink', 'text-paper');
+          btn.classList.add('bg-paper', 'text-ink');
+        }
+      });
+    }
+    bindToggleButton('btn-toggle-guards', 'showGuards');
+    bindToggleButton('btn-toggle-flow', 'showFlow');
+    bindToggleButton('btn-toggle-labels', 'showLabels');
+
+    // Control del Cajón de Narrativa Técnica Incrustada
+    const narrativeDrawer = document.getElementById('narrative-drawer');
+    document.getElementById('btn-toggle-narrative').addEventListener('click', () => {
+      narrativeDrawer.classList.remove('hidden');
+    });
+    document.getElementById('btn-close-narrative').addEventListener('click', () => {
+      narrativeDrawer.classList.add('hidden');
+    });
+    narrativeDrawer.addEventListener('click', (e) => {
+      if (e.target === narrativeDrawer) narrativeDrawer.classList.add('hidden');
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !narrativeDrawer.classList.contains('hidden')) {
+        narrativeDrawer.classList.add('hidden');
+      }
+    });
+    document.querySelectorAll('.narrative-jump-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.jumpStage, 10);
+        simState.masterAngle = idx * 90 + 12;
+        simState.currentStage = idx;
+        refreshStageUI();
+        const focusMap = ['conveyor', 'robot', 'press', 'overview'];
+        focusSubsystem(focusMap[idx] || 'overview');
+        narrativeDrawer.classList.add('hidden');
+      });
+    });
+
+    document.getElementById('btn-reset-camera').addEventListener('click', () => focusSubsystem('overview'));
+
+    // Botón Audio Industrial (Único activador del sonido)
+    document.getElementById('btn-toggle-audio').addEventListener('click', async () => {
+      const active = await audioEngine.toggle();
+      simState.audioEnabled = active;
+      const btn = document.getElementById('btn-toggle-audio');
+      const dot = document.getElementById('audio-indicator');
+      btn.querySelector('span:last-child').textContent = active ? 'AUDIO: ON' : 'AUDIO: OFF';
+      dot.className = active ? 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse' : 'w-2 h-2 rounded-full bg-zinc-400';
+      if (active) {
+        showToast('SINTETIZADOR WEB AUDIO ACTIVO', 'Generando armónicos de servomotores, ambiente de planta y pulsos neumáticos.');
+      } else {
+        showToast('AUDIO INDUSTRIAL SILENCIADO', 'Motor Web Audio suspendido (AUDIO: OFF).');
+      }
+    });
+
+    // Selector de Etapas
+    document.querySelectorAll('.stage-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.stage, 10);
+        simState.masterAngle = idx * 90 + 5;
+        simState.currentStage = idx;
+        refreshStageUI();
+      });
+    });
+
+    // Slider de Consigna CPM
+    const cpmSlider = document.getElementById('cpm-slider');
+    cpmSlider.addEventListener('input', (e) => {
+      simState.targetCPM = parseInt(e.target.value, 10);
+      document.getElementById('setpoint-cpm-display').textContent = `${simState.targetCPM} CPM`;
+    });
+
+    // Botones de Cámara Lenta
+    document.querySelectorAll('.slowmo-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        simState.timeScale = parseFloat(btn.dataset.scale);
+        document.querySelectorAll('.slowmo-btn').forEach(b => {
+          b.className = 'slowmo-btn py-1 border border-ink/40 bg-paper text-ink hover:border-ink cursor-pointer';
+        });
+        btn.className = 'slowmo-btn py-1 border border-ink bg-ink text-paper cursor-pointer font-semibold';
+      });
+    });
+
+    // Controles Play / Pause / Paso atrás / Paso adelante
+    function setPlayState(playing) {
+      simState.isPlaying = playing;
+      document.getElementById('play-pause-icon').textContent = playing ? '❚❚' : '▶';
+      document.getElementById('play-pause-text').textContent = playing ? 'PAUSA' : 'REPRODUCIR';
+    }
+
+    document.getElementById('btn-play-pause').addEventListener('click', () => setPlayState(!simState.isPlaying));
+    document.getElementById('btn-step-back').addEventListener('click', () => {
+      setPlayState(false);
+      simState.masterAngle = (simState.masterAngle - 5 + 360) % 360;
+    });
+    document.getElementById('btn-step-forward').addEventListener('click', () => {
+      setPlayState(false);
+      simState.masterAngle = (simState.masterAngle + 5) % 360;
+    });
+
+    // Enfoque desde filas del Cronograma Gantt
+    document.querySelectorAll('.focus-row-btn').forEach(btn => {
+      btn.addEventListener('click', () => focusSubsystem(btn.dataset.focus));
+    });
+
+    // Arrastre (Scrubbing) en las pistas del Cronograma Gantt
+    let isScrubbingGantt = false;
+    function scrubFromClientX(clientX, element) {
+      const rect = element.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      simState.masterAngle = ratio * 360;
+    }
+
+    document.querySelectorAll('.gantt-scrub-area').forEach(area => {
+      area.addEventListener('mousedown', (e) => {
+        isScrubbingGantt = true;
+        setPlayState(false);
+        scrubFromClientX(e.clientX, area);
+      });
+      area.addEventListener('touchstart', (e) => {
+        isScrubbingGantt = true;
+        setPlayState(false);
+        if (e.touches[0]) scrubFromClientX(e.touches[0].clientX, area);
+      }, { passive: true });
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isScrubbingGantt) return;
+      const sampleArea = document.querySelector('.gantt-scrub-area');
+      if (sampleArea) scrubFromClientX(e.clientX, sampleArea);
+    });
+    window.addEventListener('touchmove', (e) => {
+      if (!isScrubbingGantt || !e.touches[0]) return;
+      const sampleArea = document.querySelector('.gantt-scrub-area');
+      if (sampleArea) scrubFromClientX(e.touches[0].clientX, sampleArea);
+    }, { passive: true });
+    window.addEventListener('mouseup', () => { isScrubbingGantt = false; });
+    window.addEventListener('touchend', () => { isScrubbingGantt = false; });
+
+    // =========================================================================
+    // 9. SCRIPT DE AUDITORÍA AUTOMÁTICA + GRABACIÓN DE VÍDEO 1080P 60FPS
+    // =========================================================================
+    const auditCursor = document.getElementById('audit-cursor');
+    const auditPulse = document.getElementById('audit-pulse');
+    const auditTooltip = document.getElementById('audit-tooltip');
+    let mediaRecorder = null;
+    let recordedChunks = [];
+
+    function moveVirtualCursor(x, y, label) {
+      auditCursor.style.transform = `translate(${x}px, ${y}px)`;
+      if (label) auditTooltip.textContent = label;
+    }
+
+    function triggerVirtualClick(targetEl) {
+      auditPulse.classList.remove('audit-click-ring');
+      void auditPulse.offsetWidth; // Reflow para reiniciar animación
+      auditPulse.classList.add('audit-click-ring');
+      if (targetEl) targetEl.click();
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    async function animateCursorToElement(selector, label, duration = 750) {
+      const el = document.querySelector(selector);
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      const targetX = rect.left + rect.width * 0.5;
+      const targetY = rect.top + rect.height * 0.5;
+
+      const currentTransform = auditCursor.style.transform.match(/translate\(([\d.-]+)px,\s*([\d.-]+)px\)/);
+      const startX = currentTransform ? parseFloat(currentTransform[1]) : window.innerWidth * 0.5;
+      const startY = currentTransform ? parseFloat(currentTransform[2]) : window.innerHeight * 0.5;
+
+      const steps = Math.max(10, Math.floor(duration / 16));
+      for (let i = 1; i <= steps; i++) {
+        if (!simState.isAuditing) return null;
+        const t = i / steps;
+        const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        moveVirtualCursor(startX + (targetX - startX) * ease, startY + (targetY - startY) * ease, label);
+        await sleep(16);
+      }
+      return el;
+    }
+
+    function startCanvasRecording1080p60() {
+      try {
+        // Grabación a 60 fps del canvas 3D renderizado; añade pista de audio solo si AUDIO: ON está activo
+        const canvasStream = canvas.captureStream(60);
+        const tracks = [...canvasStream.getVideoTracks()];
+        const audioTracks = audioEngine.getAudioTracks();
+        if (audioTracks.length > 0) {
+          tracks.push(...audioTracks);
+        }
+        const combinedStream = new MediaStream(tracks);
+
+        const mimeTypes = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm'];
+        const supportedMime = mimeTypes.find(m => MediaRecorder.isTypeSupported(m)) || '';
+        recordedChunks = [];
+        mediaRecorder = new MediaRecorder(combinedStream, supportedMime ? { mimeType: supportedMime, videoBitsPerSecond: 8000000 } : undefined);
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(recordedChunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `Auditoria-Gemelo-Digital-60fps-${Date.now()}.webm`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('GRABACIÓN 60 FPS COMPLETADA', 'El vídeo de la auditoría técnica se ha descargado en formato WebM.');
+        };
+
+        mediaRecorder.start(200);
+        document.getElementById('recording-status-badge').textContent = '● REC 60FPS';
+        document.getElementById('recording-status-badge').className = 'font-bold text-cadRed animate-pulse';
+      } catch (err) {
+        console.warn('Grabación MediaRecorder no disponible en este contexto:', err);
+      }
+    }
+
+    function stopCanvasRecording() {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+      document.getElementById('recording-status-badge').textContent = 'EN LÍNEA';
+      document.getElementById('recording-status-badge').className = 'font-semibold text-emerald-700';
+    }
+
+    async function runAutomatedProcessAudit() {
+      if (simState.isAuditing) {
+        simState.isAuditing = false;
+        auditCursor.classList.add('hidden');
+        document.getElementById('audit-btn-text').textContent = 'AUDITORÍA + REC';
+        stopCanvasRecording();
+        return;
+      }
+
+      simState.isAuditing = true;
+      setPlayState(true);
+      auditCursor.classList.remove('hidden');
+      document.getElementById('audit-btn-text').textContent = 'DETENER AUDITORÍA';
+      moveVirtualCursor(window.innerWidth * 0.5, window.innerHeight * 0.5, 'INICIANDO AUDITORÍA 60FPS');
+
+      startCanvasRecording1080p60();
+      showToast('AUDITORÍA AUTOMÁTICA INICIADA', 'Simulando inspección de proceso y capturando flujo a 60 fps.');
+
+      // Secuencia guiada por los controles clave de la celda
+      await sleep(700);
+      let el = await animateCursorToElement('[data-stage="1"]', 'INSPECCIONAR CINEMÁTICA 6-DOF');
+      if (el) triggerVirtualClick(el);
+      await sleep(900);
+
+      el = await animateCursorToElement('[data-focus="robot"]', 'ENFOCAR BRAZO ROBÓTICO');
+      if (el) triggerVirtualClick(el);
+      await sleep(1100);
+
+      el = await animateCursorToElement('#cpm-slider', 'INCREMENTAR CONSIGNA A 52 CPM');
+      if (el) {
+        triggerVirtualClick(el);
+        cpmSlider.value = 52;
+        simState.targetCPM = 52;
+        document.getElementById('setpoint-cpm-display').textContent = '52 CPM';
+      }
+      await sleep(1300);
+
+      el = await animateCursorToElement('[data-focus="press"]', 'AUDITAR PRENSA NEUMÁTICA');
+      if (el) triggerVirtualClick(el);
+      await sleep(1000);
+
+      el = await animateCursorToElement('[data-scale="0.0833"]', 'ACTIVAR CÁMARA LENTA 1/12x');
+      if (el) triggerVirtualClick(el);
+      await sleep(1300);
+
+      el = await animateCursorToElement('[data-scale="1"]', 'RESTAURAR TIEMPO REAL 1x');
+      if (el) triggerVirtualClick(el);
+      await sleep(700);
+
+      el = await animateCursorToElement('#btn-reset-camera', 'VISTA ISOMÉTRICA COMPLETA');
+      if (el) triggerVirtualClick(el);
+      await sleep(900);
+
+      // Finalizar auditoría y guardar vídeo
+      simState.isAuditing = false;
+      auditCursor.classList.add('hidden');
+      document.getElementById('audit-btn-text').textContent = 'AUDITORÍA + REC';
+      stopCanvasRecording();
+    }
+
+    document.getElementById('btn-start-audit').addEventListener('click', runAutomatedProcessAudit);
+
+    // =========================================================================
+    // 10. REDIMENSIONAMIENTO ADAPTATIVO Y BUCLE DE RENDERIZADO PRINCIPAL
+    // =========================================================================
+    function handleResize() {
+      const width = wrapper.clientWidth;
+      const height = wrapper.clientHeight;
+      if (width === 0 || height === 0) return;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+      updateCalloutsProjection();
+    }
+
+    window.addEventListener('resize', handleResize);
+    handleResize();
+    refreshStageUI();
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // Interpolación suave de cámara si hay un objetivo de enfoque activo
+      if (camAnimTargetPos && camAnimLookAt) {
+        camera.position.lerp(camAnimTargetPos, Math.min(1, dt * 4.5));
+        controls.target.lerp(camAnimLookAt, Math.min(1, dt * 4.5));
+        if (camera.position.distanceTo(camAnimTargetPos) < 0.03) {
+          camAnimTargetPos = null;
+          camAnimLookAt = null;
+        }
+      }
+
+      controls.update();
+
+      const signals = updateKinematicsAndPhysics(dt);
+      audioEngine.update(simState);
+      updateHUD(signals);
+      updateCalloutsProjection();
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = () => {
+      handleResize();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
